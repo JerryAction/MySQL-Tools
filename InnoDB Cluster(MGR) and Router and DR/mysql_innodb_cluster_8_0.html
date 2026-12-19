@@ -1,0 +1,3001 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MySQL InnoDB Cluster (8.0+) 可视化配置与拓扑指导工具</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-muted: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --primary: #0284c7;
+      --primary-hover: #0369a1;
+      --primary-soft: #e0f2fe;
+      --emerald: #059669;
+      --emerald-soft: #d1fae5;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --rose: #e11d48;
+      --rose-soft: #ffe4e6;
+      --indigo: #4f46e5;
+      --indigo-soft: #e0e7ff;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+    }
+    .topbar-inner {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-muted); border-color: #94a3b8; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-emerald {
+      background: var(--emerald);
+      border-color: var(--emerald);
+      color: #fff;
+    }
+    .btn-emerald:hover { background: #047857; border-color: #047857; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-danger-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--rose);
+      padding: 4px 8px;
+    }
+    .btn-danger-ghost:hover { background: var(--rose-soft); border-color: #fecdd3; }
+
+    /* Main Workspace Grid */
+    .container {
+      max-width: 1480px;
+      margin: 18px auto 18px;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--surface-muted);
+    }
+    .card-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-body { padding: 16px 18px; }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 10px 14px 0;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      position: relative;
+      top: 1px;
+    }
+    .tab-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.6); }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      border-color: var(--border);
+      border-bottom-color: var(--surface);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Form Controls */
+    .section-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+      background: #fff;
+    }
+    .section-box:last-child { margin-bottom: 0; }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .section-head h3 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .section-desc {
+      margin: -6px 0 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .field-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      font-size: 13px;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+    }
+    .input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+    .toggle-row span { font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .toggle-row small { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Dynamic Node Table */
+    .node-list { display: flex; flex-direction: column; gap: 8px; }
+    .node-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-muted);
+    }
+    @media (max-width: 640px) {
+      .node-row { grid-template-columns: 1fr 1fr; }
+    }
+    .role-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 999px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .pill-primary { background: var(--primary-soft); color: var(--primary-hover); }
+    .pill-secondary { background: var(--emerald-soft); color: #065f46; }
+    .pill-router { background: var(--indigo-soft); color: #3730a3; }
+
+    /* Checkboxes Grid for Skip Steps */
+    .checks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 640px) { .checks-grid { grid-template-columns: 1fr; } }
+    .check-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      background: var(--surface-muted);
+      cursor: pointer;
+    }
+
+    /* Alerts & Badges */
+    .alert-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok { background: var(--emerald-soft); color: #065f46; }
+    .badge-warn { background: var(--amber-soft); color: #92400e; }
+    .badge-err { background: var(--rose-soft); color: #9f1239; }
+    .badge-info { background: var(--primary-soft); color: #075985; }
+
+    /* Right Column Stack */
+    .right-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* SVG Topology Box */
+    .topo-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .topo-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 460px;
+    }
+
+    /* Code Preview */
+    .code-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 12px;
+    }
+    .code-pre {
+      margin: 0;
+      padding: 14px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre;
+    }
+
+    /* Bottom Full-Width Operations & Guidance Grid */
+    .bottom-section {
+      max-width: 1480px;
+      margin: 0 auto 40px;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      align-items: stretch;
+    }
+    @media (max-width: 1080px) {
+      .bottom-section { grid-template-columns: 1fr; }
+    }
+    .bottom-section .card {
+      display: flex;
+      flex-direction: column;
+    }
+    .bottom-section .card-body {
+      flex: 1;
+    }
+
+    /* Command Guide */
+    .cmd-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cmd-item {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      background: #fff;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .cmd-item:hover {
+      border-color: #93c5fd;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
+    }
+    .cmd-label {
+      padding: 7px 12px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cmd-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary-hover);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .step-num.ops {
+      background: var(--emerald-soft);
+      color: #065f46;
+    }
+    .cmd-code {
+      padding: 9px 12px;
+      background: #0f172a;
+      color: #38bdf8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .dir-tree-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      line-height: 1.5;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 99;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* User account card */
+    .acct-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: var(--surface-muted);
+    }
+    .acct-card:last-child { margin-bottom: 0; }
+    .acct-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .acct-head strong { font-size: 13px; color: var(--text); }
+    .cmd-note {
+      padding: 8px 12px;
+      background: #f0f9ff;
+      border-top: 1px solid #bae6fd;
+      color: #0c4a6e;
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+    .cmd-note code {
+      background: #e0f2fe;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #0369a1;
+    }
+    /* Syntax Highlighting (Dark Terminal Theme) */
+    .hl-comment { color: #94a3b8; font-style: italic; }
+    .hl-key     { color: #7dd3fc; font-weight: 600; }
+    .hl-str     { color: #86efac; }
+    .hl-bool    { color: #fbbf24; font-weight: 600; }
+    .hl-num     { color: #c4b5fd; }
+    .hl-cmd     { color: #38bdf8; font-weight: 700; }
+    .hl-flag    { color: #fbbf24; }
+    .hl-sql     { color: #f472b6; font-weight: 700; }
+    .hl-op      { color: #94a3b8; }
+    /* Enabled Accounts Summary Table */
+    .summary-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .summary-table th, .summary-table td {
+      padding: 7px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    .summary-table th {
+      background: var(--surface-muted);
+      color: var(--text-secondary);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .summary-table tr:last-child td { border-bottom: none; }
+    .summary-table code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #f1f5f9;
+      padding: 2px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">8.0+</div>
+        <div>
+          <h1>MySQL InnoDB Cluster (8.0+) 可视化配置与拓扑指导中心</h1>
+          <p>自定义集群拓扑与参数 · 实时预览架构图 · 一键导出 config/ 目录下全部 4 份配置文件</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn" id="btnReset">恢复默认配置</button>
+        <button type="button" class="btn" id="btnSaveLocal">暂存浏览器</button>
+        <button type="button" class="btn btn-primary" id="btnDownloadZip">一键导出 config.zip (全部4个文件)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Left Column: Interactive Config Editor -->
+    <section class="card">
+      <div class="tabs" id="configTabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="tab-topology">1. 拓扑版本</button>
+        <button type="button" class="tab-btn" data-tab="tab-mysql">2. MySQL/MGR/Router</button>
+        <button type="button" class="tab-btn" data-tab="tab-host">3. 主机基线</button>
+        <button type="button" class="tab-btn" data-tab="tab-users">4. 账户权限</button>
+        <button type="button" class="tab-btn" data-tab="tab-ssh">5. tmpuser免密</button>
+      </div>
+
+      <div class="card-body">
+        <!-- TAB 1: Topology & Packages -->
+        <div class="tab-panel active" id="tab-topology">
+          <div class="section-box">
+            <div class="section-head">
+              <h3>MGR 数据库节点列表（第 1 台为 Primary 种子节点）</h3>
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddMgr">+ 添加 MGR 节点</button>
+            </div>
+            <p class="section-desc">生产环境推荐配置 3 或 5 个奇数节点以防止脑裂；脚本将基于 IP 后两段 + 端口自动生成全集群唯一 server_id。</p>
+            <div class="node-list" id="mgrNodesContainer"></div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>MySQL Router 节点列表（支持单台或多台高可用）</h3>
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddRouter">+ 添加 Router 节点</button>
+            </div>
+            <p class="section-desc">支持配置多台独立 Router 节点，或填写 MGR 节点 IP 共部署；同一台 Router 主机可通过不同实例名和基础端口管理多个 MGR。</p>
+            <div class="node-list" id="routerNodesContainer"></div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>软件版本与 packages/ 安装包名称</h3>
+            </div>
+            <p class="section-desc">填写安装包名称后将<strong>自动识别并填充对应版本号</strong>；管控机<strong>推荐使用 <code>rsync</code> 推送安装包</strong>（增量传输更快），未安装时脚本会自动降级使用 <code>scp</code>。</p>
+            <div class="form-grid">
+              <div class="field full">
+                <label>目标操作系统 (支持 Ubuntu 24.04 与 RedHat / Rocky / AlmaLinux 8 / 9) <span class="field-hint">切换后自动适配依赖清单与主机基线命令</span></label>
+                <select data-bind="TARGET_OS">
+                  <option value="rhel9">RedHat (RHEL) 9 / Rocky 9 / AlmaLinux 9 / OL 9 (el9)</option>
+                  <option value="rhel8">RedHat (RHEL) 8 / Rocky 8 / AlmaLinux 8 / OL 8 (el8)</option>
+                  <option value="ubuntu24">Ubuntu 24.04 LTS / Debian (.deb)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>MySQL Server 版本</label>
+                <input type="text" data-bind="MYSQL_VERSION" />
+              </div>
+              <div class="field">
+                <label>MySQL Server 安装包名</label>
+                <input type="text" data-bind="MYSQL_PACKAGE" />
+              </div>
+              <div class="field">
+                <label>MySQL Shell 版本</label>
+                <input type="text" data-bind="MYSQL_SHELL_VERSION" />
+              </div>
+              <div class="field">
+                <label>MySQL Shell 安装包名 <span class="field-hint">兼容 .deb/.rpm/.tar.xz</span></label>
+                <input type="text" data-bind="MYSQL_SHELL_PACKAGE" />
+              </div>
+              <div class="field">
+                <label>MySQL Router 版本</label>
+                <input type="text" data-bind="MYSQL_ROUTER_VERSION" />
+              </div>
+              <div class="field">
+                <label>MySQL Router 安装包名</label>
+                <input type="text" data-bind="MYSQL_ROUTER_PACKAGE" />
+              </div>
+              <div class="field">
+                <label>MySQL Shell 安装范围</label>
+                <select data-bind="MYSQLSH_INSTALL_SCOPE">
+                  <option value="all_mgr">all_mgr - 所有 MGR 节点（推荐）</option>
+                  <option value="primary">primary - 仅第 1 个 MGR 节点</option>
+                  <option value="control">control - 仅当前主控机</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>远端节点工作目录</label>
+                <input type="text" data-bind="REMOTE_WORK_DIR" />
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>预设跳过步骤 (SKIP_STEPS)</h3>
+            </div>
+            <p class="section-desc">勾选需要提前跳过的步骤（运行时仍可通过命令行 --step / --skip 灵活覆盖）。</p>
+            <div class="checks-grid" id="skipStepsContainer"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: MySQL, MGR & Router -->
+        <div class="tab-panel" id="tab-mysql">
+          <div class="section-box">
+            <div class="section-head">
+              <h3>MySQL 目录规划与实例参数（支持 8.0+ 全系列）</h3>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>MySQL 实例根目录 (MYSQL_ROOT) <span class="field-hint">按端口隔离</span></label>
+                <input type="text" data-bind="MYSQL_ROOT" />
+              </div>
+              <div class="field">
+                <label>运行系统用户 / 组</label>
+                <div class="input-row">
+                  <input type="text" data-bind="MYSQL_RUN_USER" placeholder="user" />
+                  <input type="text" data-bind="MYSQL_RUN_GROUP" placeholder="group" />
+                </div>
+              </div>
+              <div class="field">
+                <label>业务端口 (MYSQL_PORT)</label>
+                <input type="number" data-bind="MYSQL_PORT" min="1024" max="65535" />
+              </div>
+              <div class="field">
+                <label>自动派生附属端口 <span class="field-hint">防单机多实例冲突，无需手填</span></label>
+                <div id="derivedPortsInfo" style="padding:7px 10px;border:1px dashed var(--border-strong);border-radius:7px;background:var(--surface-muted);font-size:12px;color:var(--text-secondary);"></div>
+              </div>
+              <div class="field">
+                <label>InnoDB 缓冲池 <span class="field-hint">AUTO=物理内存60%</span></label>
+                <input type="text" data-bind="INNODB_BUFFER_POOL_SIZE" />
+              </div>
+              <div class="field">
+                <label>InnoDB Redo 容量 <span class="field-hint">8.0.30+/8.4 自动适配</span></label>
+                <input type="text" data-bind="INNODB_REDO_LOG_CAPACITY" />
+              </div>
+              <div class="field">
+                <label>最大连接数 (max_connections)</label>
+                <input type="number" data-bind="MYSQL_MAX_CONNECTIONS" min="100" max="100000" />
+              </div>
+              <div class="field">
+                <label>表名大小写 (lower_case_table_names)</label>
+                <select data-bind="MYSQL_LOWER_CASE_TABLE_NAMES">
+                  <option value="1">1 - 不区分大小写（推荐与原 8.0 一致）</option>
+                  <option value="0">0 - 区分大小写（Linux 默认）</option>
+                </select>
+              </div>
+              <div class="field full">
+                <div class="toggle-row">
+                  <div>
+                    <span>启用 mysql_native_password=ON 兼容开关</span>
+                    <small>兼容旧客户端驱动：8.4+ 自动写入 mysql_native_password=ON，8.0.x 自动写入 default_authentication_plugin</small>
+                  </div>
+                  <input type="checkbox" data-bind="ENABLE_MYSQL_NATIVE_PASSWORD" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>MySQL 目录自定义规划（默认按端口隔离）</h3>
+            </div>
+            <p class="section-desc">相对路径默认基于 <code id="dirBasePathDisplay">/data/mysql/3306/</code>（随上方 MYSQL_ROOT 与业务端口实时联动），也可直接填写 <code>/</code> 开头的独立挂载盘绝对路径。默认 <code>binlog/redolog/relaylog</code> 位于 <code>log/</code> 下，错误日志与慢日志位于 <code>data/</code> 下。</p>
+            <div class="form-grid">
+              <div class="field"><label>软件目录 (base)</label><input type="text" data-bind="MYSQL_BASE_SUBDIR" /></div>
+              <div class="field"><label>数据目录 (data)</label><input type="text" data-bind="MYSQL_DATA_SUBDIR" /></div>
+              <div class="field"><label>配置目录 (etc)</label><input type="text" data-bind="MYSQL_ETC_SUBDIR" /></div>
+              <div class="field"><label>日志根目录 (log)</label><input type="text" data-bind="MYSQL_LOG_SUBDIR" /></div>
+              <div class="field"><label>临时目录 (tmp)</label><input type="text" data-bind="MYSQL_TMP_SUBDIR" /></div>
+              <div class="field"><label>备份目录 (backup)</label><input type="text" data-bind="MYSQL_BACKUP_SUBDIR" /></div>
+              <div class="field"><label>Binlog 目录 <span class="field-hint">默认 log/binlog</span></label><input type="text" data-bind="MYSQL_BINLOG_SUBDIR" /></div>
+              <div class="field"><label>RedoLog 目录 <span class="field-hint">默认 log/redolog</span></label><input type="text" data-bind="MYSQL_REDOLOG_SUBDIR" /></div>
+              <div class="field"><label>RelayLog 目录 <span class="field-hint">默认 log/relaylog</span></label><input type="text" data-bind="MYSQL_RELAYLOG_SUBDIR" /></div>
+              <div class="field"><label>错误日志目录 <span class="field-hint">默认 data</span></label><input type="text" data-bind="MYSQL_ERROR_LOG_SUBDIR" /></div>
+              <div class="field full"><label>慢查询日志目录 <span class="field-hint">默认 data</span></label><input type="text" data-bind="MYSQL_SLOW_LOG_SUBDIR" /></div>
+            </div>
+            <div class="dir-tree-box" id="mysqlDirTreePreview"></div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>InnoDB Cluster (MGR) 极简建群参数</h3>
+            </div>
+            <p class="section-desc">Step 05 采用官方极简方式建群：<code>dba.configureInstance()</code> → <code>dba.createCluster('集群名')</code> → <code>cluster.addInstance()</code>，其余通信栈与超时项保持 MySQL 8.0+/8.4 官方默认值，杜绝通信异常。</p>
+            <div class="form-grid">
+              <div class="field">
+                <label>集群名称 (CLUSTER_NAME)</label>
+                <input type="text" data-bind="CLUSTER_NAME" />
+              </div>
+              <div class="field">
+                <label>新节点恢复方式 (MGR_RECOVERY_METHOD)</label>
+                <select data-bind="MGR_RECOVERY_METHOD">
+                  <option value="clone">clone - 物理克隆（推荐）</option>
+                  <option value="auto">auto - 不传参数由 Shell 自动判断</option>
+                  <option value="incremental">incremental - 增量 binlog</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>一致性级别 (my.cnf 预设)</label>
+                <select data-bind="MGR_CONSISTENCY">
+                  <option value="BEFORE_ON_PRIMARY_FAILOVER">BEFORE_ON_PRIMARY_FAILOVER（推荐）</option>
+                  <option value="EVENTUAL">EVENTUAL</option>
+                  <option value="BEFORE">BEFORE</option>
+                  <option value="AFTER">AFTER</option>
+                  <option value="BEFORE_AND_AFTER">BEFORE_AND_AFTER</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>异常脱离策略 (my.cnf 预设)</label>
+                <select data-bind="MGR_EXIT_STATE_ACTION">
+                  <option value="OFFLINE_MODE">OFFLINE_MODE（防脑裂脏读，推荐）</option>
+                  <option value="READ_ONLY">READ_ONLY</option>
+                  <option value="ABORT_SERVER">ABORT_SERVER</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>MySQL Router 多实例配置</h3>
+            </div>
+            <p class="section-desc">参考 MySQL 目录隔离规范：在 <code>ROUTER_DATA_ROOT</code> 下默认按 <code>基础监听端口 (--conf-base-port)</code> 隔离二进制与实例目录（如 <code>/data/mysql-router/6446/</code>），同机管理多套 MGR 时只需修改实例名与基础端口即可自动隔离。</p>
+            <div class="form-grid">
+              <div class="field">
+                <label>Router 运行系统用户 / 组</label>
+                <div class="input-row">
+                  <input type="text" data-bind="ROUTER_RUN_USER" placeholder="user (默认 mysqlrouter)" />
+                  <input type="text" data-bind="ROUTER_RUN_GROUP" placeholder="group (默认 mysqlrouter)" />
+                </div>
+              </div>
+              <div class="field">
+                <label>Router 实例名 (--name)</label>
+                <input type="text" data-bind="ROUTER_INSTANCE_NAME" />
+              </div>
+              <div class="field">
+                <label>基础监听端口 (--conf-base-port)</label>
+                <input type="number" data-bind="ROUTER_BASE_PORT" min="1024" max="65530" />
+              </div>
+              <div class="field">
+                <label>实例数据根目录 (ROUTER_DATA_ROOT)</label>
+                <input type="text" data-bind="ROUTER_DATA_ROOT" />
+              </div>
+              <div class="field">
+                <label>Router 二进制目录 (ROUTER_BASE_DIR) <span class="field-hint">默认按端口+版本隔离</span></label>
+                <input type="text" data-bind="ROUTER_BASE_DIR" />
+              </div>
+              <div class="field">
+                <label>绑定监听地址 (--conf-bind-address)</label>
+                <input type="text" data-bind="ROUTER_BIND_ADDRESS" />
+              </div>
+              <div class="field">
+                <label>内部账号来源网段 (--account-host)</label>
+                <input type="text" data-bind="ROUTER_ACCOUNT_HOST" />
+              </div>
+              <div class="field">
+                <label>自定义引导目标 <span class="field-hint">留空自动连第1台MGR</span></label>
+                <input type="text" data-bind="ROUTER_BOOTSTRAP_TARGET" placeholder="例如 10.186.61.21:3306" />
+              </div>
+              <div class="field full">
+                <div class="toggle-row">
+                  <div>
+                    <span>启用 --force-password-validation</span>
+                    <small>在 bootstrap 阶段强制校验路由内部账号密码复杂度</small>
+                  </div>
+                  <input type="checkbox" data-bind="ROUTER_FORCE_PASSWORD_VALIDATION" />
+                </div>
+              </div>
+            </div>
+            <div class="dir-tree-box" id="routerDirTreePreview"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Host Baseline (host_env.conf) -->
+        <div class="tab-panel" id="tab-host">
+          <div class="section-box">
+            <div class="section-head">
+              <h3>主机环境合规基线 (config/host_env.conf · 仅只读检查与提示)</h3>
+            </div>
+            <p class="section-desc">01_init_host.sh 严格只读：仅对比以下推荐基线并输出差异表，绝不自动修改宿主机任何配置。如需修改，可直接复制下方命令手工执行。</p>
+            <div class="form-grid">
+              <div class="field">
+                <label>期望系统时区 (EXPECT_TIMEZONE)</label>
+                <input type="text" data-bind="EXPECT_TIMEZONE" />
+              </div>
+              <div class="field">
+                <label>NTP 时间同步服务器 <span class="field-hint">内网 NTP IP 或域名</span></label>
+                <input type="text" data-bind="EXPECT_NTP_SERVER" placeholder="如内网 NTP IP 或 ntp.aliyun.com" />
+              </div>
+              <div class="field">
+                <label>期望 SELinux 状态</label>
+                <select data-bind="EXPECT_SELINUX">
+                  <option value="disabled">disabled（推荐）</option>
+                  <option value="permissive">permissive</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>最小 nofile 句柄上限</label>
+                <input type="number" data-bind="EXPECT_NOFILE_MIN" />
+              </div>
+              <div class="field">
+                <label>最小 nproc 进程上限</label>
+                <input type="number" data-bind="EXPECT_NPROC_MIN" />
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>操作系统必需依赖清单（按所选 OS 实时展示）</h3>
+            </div>
+            <div class="summary-table-wrap" id="osDepsTableWrap"></div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>可复制的主机基线手工修改命令（根据当前 OS 与拓扑实时生成）</h3>
+            </div>
+            <p class="section-desc">脚本巡检发现不合规项时，按需复制对应命令到目标节点手工执行即可。</p>
+            <div class="cmd-list" id="hostFixCmdsContainer"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: Database Accounts (users.conf) -->
+        <div class="tab-panel" id="tab-users">
+          <div class="section-box">
+            <div class="section-head">
+              <h3>数据库账户体系 (config/users.conf · 全程 SET SESSION sql_log_bin=0)</h3>
+              <button type="button" class="btn btn-sm btn-emerald" id="btnGenAllPwds">一键生成全套随机强密码</button>
+            </div>
+            <p class="section-desc">所有账号创建与授权均在会话级关闭 binlog 下执行，确保各节点加入 MGR 前 GTID 洁净无冲突。</p>
+
+            <div class="acct-card">
+              <div class="acct-head">
+                <strong>1. root@localhost 管理员（必选）</strong>
+                <button type="button" class="btn btn-sm" data-gen-pwd="MYSQL_ROOT_PASSWORD">随机强密码</button>
+              </div>
+              <div class="field">
+                <label>root 密码</label>
+                <input type="text" data-bind="MYSQL_ROOT_PASSWORD" />
+              </div>
+            </div>
+
+            <div class="acct-card">
+              <div class="acct-head">
+                <strong>2. 本地备份用户 (RELOAD, SELECT, REPLICATION CLIENT, PROCESS, BACKUP_ADMIN)</strong>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                  <input type="checkbox" data-bind="CREATE_BAK_USER" /> 启用
+                </label>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label>用户名</label><input type="text" data-bind="BAK_USER" /></div>
+                <div class="field"><label>允许主机</label><input type="text" data-bind="BAK_HOST" /></div>
+                <div class="field full">
+                  <label>密码</label>
+                  <div class="input-row">
+                    <input type="text" data-bind="BAK_PASSWORD" />
+                    <button type="button" class="btn btn-sm" data-gen-pwd="BAK_PASSWORD">随机</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="acct-card">
+              <div class="acct-head">
+                <strong>3. InnoDB Cluster 集群管理用户（含 MGR / Clone / Router 完整权限）</strong>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                  <input type="checkbox" data-bind="CREATE_CLUSTER_USER" /> 启用
+                </label>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label>用户名</label><input type="text" data-bind="CLUSTER_USER" /></div>
+                <div class="field"><label>允许主机网段</label><input type="text" data-bind="CLUSTER_USER_HOST" /></div>
+                <div class="field full">
+                  <label>密码</label>
+                  <div class="input-row">
+                    <input type="text" data-bind="CLUSTER_USER_PASSWORD" />
+                    <button type="button" class="btn btn-sm" data-gen-pwd="CLUSTER_USER_PASSWORD">随机</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="acct-card">
+              <div class="acct-head">
+                <strong>4. 运维排障用户 (只读 / 进程 / 复制状态)</strong>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                  <input type="checkbox" data-bind="CREATE_OPS_USER" /> 启用
+                </label>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label>用户名</label><input type="text" data-bind="OPS_USER" /></div>
+                <div class="field"><label>允许主机网段</label><input type="text" data-bind="OPS_HOST" /></div>
+                <div class="field full">
+                  <label>密码</label>
+                  <div class="input-row">
+                    <input type="text" data-bind="OPS_PASSWORD" />
+                    <button type="button" class="btn btn-sm" data-gen-pwd="OPS_PASSWORD">随机</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="acct-card">
+              <div class="acct-head">
+                <strong>5. 监控采集用户 (Prometheus / Zabbix)</strong>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                  <input type="checkbox" data-bind="CREATE_MONITOR_USER" /> 启用
+                </label>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label>用户名</label><input type="text" data-bind="MONITOR_USER" /></div>
+                <div class="field"><label>允许主机网段</label><input type="text" data-bind="MONITOR_HOST" /></div>
+                <div class="field full">
+                  <label>密码</label>
+                  <div class="input-row">
+                    <input type="text" data-bind="MONITOR_PASSWORD" />
+                    <button type="button" class="btn btn-sm" data-gen-pwd="MONITOR_PASSWORD">随机</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="acct-card">
+              <div class="acct-head">
+                <strong>6. 业务 DML 用户 (SELECT / INSERT / UPDATE / DELETE)</strong>
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                  <input type="checkbox" data-bind="CREATE_DML_USER" /> 启用
+                </label>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label>用户名</label><input type="text" data-bind="DML_USER" /></div>
+                <div class="field"><label>允许主机网段</label><input type="text" data-bind="DML_HOST" /></div>
+                <div class="field"><label>授权目标库名 <span class="field-hint">* 表示全部库</span></label><input type="text" data-bind="DML_TARGET_DB" /></div>
+                <div class="field">
+                  <label>建群后自动建库</label>
+                  <select data-bind="DML_AUTO_CREATE_DB">
+                    <option value="false">false - 手工创建</option>
+                    <option value="true">true - 建群后主库自动创建</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label>密码</label>
+                  <div class="input-row">
+                    <input type="text" data-bind="DML_PASSWORD" />
+                    <button type="button" class="btn btn-sm" data-gen-pwd="DML_PASSWORD">随机</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div class="section-head">
+              <h3>当前已启用账户信息汇总列表（方便留档保存）</h3>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm" id="btnCopyAccounts">复制账户清单</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btnDownloadAccounts">导出 accounts.txt</button>
+              </div>
+            </div>
+            <p class="section-desc">仅展示当前处于“启用”状态的账户及其连接信息与密码，勾选/修改上方账户时此处自动同步。</p>
+            <div class="summary-table-wrap" id="enabledAccountsTableWrap"></div>
+          </div>
+        </div>
+
+        <!-- TAB 5: tmpuser SSH Trust (ssh_trust.conf) -->
+        <div class="tab-panel" id="tab-ssh">
+          <div class="section-box">
+            <div class="section-head">
+              <h3>tmpuser 临时运维免密配置 (config/ssh_trust.conf)</h3>
+            </div>
+            <p class="section-desc">配合 scripts/manage_ssh_trust.sh 使用，不污染 root 密钥，部署收尾可一键撤回公钥并删除 tmpuser 账号。</p>
+            <div class="form-grid">
+              <div class="field">
+                <label>部署 SSH 用户 (cluster.conf)</label>
+                <input type="text" data-bind="SSH_USER" />
+              </div>
+              <div class="field">
+                <label>SSH 端口</label>
+                <input type="number" data-bind="SSH_PORT" min="1" max="65535" />
+              </div>
+              <div class="field">
+                <label>引导账号 <span class="field-hint">支持 root 或任意 sudo 用户 (如 ubuntu/ops)</span></label>
+                <input type="text" data-bind="BOOTSTRAP_ADMIN_USER" placeholder="root / ubuntu / ops" />
+              </div>
+              <div class="field">
+                <label>引导账号私钥路径 <span class="field-hint">可选，云主机 .pem 或留空用密码</span></label>
+                <input type="text" data-bind="BOOTSTRAP_ADMIN_KEY_FILE" placeholder="留空则使用默认密钥或交互输密码" />
+              </div>
+              <div class="field">
+                <label>密钥类型</label>
+                <select data-bind="TMP_SSH_KEY_TYPE">
+                  <option value="ed25519">ed25519（推荐，安全且短小）</option>
+                  <option value="rsa">rsa</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>专用私钥路径</label>
+                <input type="text" data-bind="SSH_KEY_FILE" />
+              </div>
+              <div class="field">
+                <label>公钥精准回收标签</label>
+                <input type="text" data-bind="TMP_SSH_KEY_COMMENT" />
+              </div>
+              <div class="field full">
+                <label>tmpuser 临时初始密码</label>
+                <div class="input-row">
+                  <input type="text" data-bind="TMP_SSH_PASSWORD" />
+                  <button type="button" class="btn btn-sm" data-gen-pwd="TMP_SSH_PASSWORD">随机</button>
+                </div>
+              </div>
+              <div class="field full">
+                <div class="toggle-row">
+                  <div>
+                    <span>启用免密 sudo 提权 (USE_SUDO &amp; TMP_SSH_ENABLE_SUDO)</span>
+                    <small>自动写入并 visudo 校验 /etc/sudoers.d/tmpuser-mysql-deploy，部署时免 root 登录</small>
+                  </div>
+                  <input type="checkbox" data-bind="USE_SUDO" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Topology + Config Preview/Export + Command Guide -->
+    <div class="right-stack">
+      <!-- Live Architecture Topology Preview -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">实时架构拓扑结构预览</h2>
+          <span class="badge badge-info" id="topoSummaryBadge">3 MGR + 1 Router</span>
+        </div>
+        <div class="card-body">
+          <div class="alert-bar" id="healthBadges"></div>
+          <div class="topo-wrap" id="topoSvgContainer"></div>
+          <div id="tmpuserCleanupBanner" style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <strong>安全收尾提示：</strong>集群部署并验证通过后，请务必在主控机清理临时免密账号 <code>tmpuser</code> 及 sudoers 权限：
+              <code id="tmpuserCleanupCmdText" style="background:#fef3c7;padding:2px 6px;border-radius:4px;color:#78350f;">./deploy_innodb_cluster.sh --ssh-trust revoke --delete-user</code>
+            </div>
+            <button type="button" class="btn btn-sm" id="btnCopyCleanupTmpuser">复制收尾命令</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Config File Preview & Export -->
+      <section class="card">
+        <div class="tabs" id="previewTabs" role="tablist">
+          <button type="button" class="tab-btn active" data-file="cluster.conf">cluster.conf</button>
+          <button type="button" class="tab-btn" data-file="host_env.conf">host_env.conf</button>
+          <button type="button" class="tab-btn" data-file="users.conf">users.conf</button>
+          <button type="button" class="tab-btn" data-file="ssh_trust.conf">ssh_trust.conf</button>
+        </div>
+        <div class="code-toolbar">
+          <span id="previewFilePath">config/cluster.conf</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-sm" id="btnCopyCurrent">复制当前文件</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btnDownloadCurrent">下载当前文件</button>
+          </div>
+        </div>
+        <pre class="code-pre" id="codePreview"></pre>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Full-Width Bottom Section: Deployment Guidance & Ops Verification Side-by-Side -->
+  <section class="bottom-section" aria-label="部署指导与运维验证命令">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">下载上传与配套脚本执行指导（在管控机上执行）</h2>
+        <span class="badge badge-info">6 步标准部署流程</span>
+      </div>
+      <div class="card-body">
+        <div class="cmd-list" id="cmdGuideContainer"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">服务与集群运维检查 / 测试命令</h2>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-secondary);cursor:pointer;background:#fff;padding:4px 10px;border:1px solid var(--border-strong);border-radius:999px;">
+          <input type="checkbox" id="toggleFillOpsPwd" />
+          <span>命令自动填充密码（直接粘贴执行）</span>
+        </label>
+      </div>
+      <div class="card-body">
+        <div class="cmd-list" id="opsVerifyCmdsContainer"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY = "mysql_innodb_cluster_config_v6";
+
+      const ALL_STEPS_META = [
+        { id: "00_check_and_sync", label: "00 前置校验与分发" },
+        { id: "01_init_host", label: "01 主机合规巡检" },
+        { id: "02_install_mysql", label: "02 MySQL 8.4.10 安装" },
+        { id: "03_init_users", label: "03 账户体系初始化" },
+        { id: "04_install_mysqlsh", label: "04 MySQL Shell 安装" },
+        { id: "05_setup_mgr", label: "05 MGR 集群搭建" },
+        { id: "06_install_router", label: "06 MySQL Router 部署" }
+      ];
+
+      function getDefaultState() {
+        return {
+          // Topology
+          MGR_NODES: [
+            { ip: "", host: "" },
+            { ip: "", host: "" },
+            { ip: "", host: "" }
+          ],
+          ROUTER_NODES: [
+            { ip: "", host: "" }
+          ],
+          // Versions & Packages
+          TARGET_OS: "rhel9",
+          MYSQL_VERSION: "8.4.10",
+          MYSQL_PACKAGE: "mysql-8.4.10-linux-glibc2.28-x86_64.tar.xz",
+          MYSQL_SHELL_VERSION: "8.4.10",
+          MYSQL_SHELL_PACKAGE: "mysql-shell-8.4.10-1.el9.x86_64.rpm",
+          MYSQL_ROUTER_VERSION: "8.4.10",
+          MYSQL_ROUTER_PACKAGE: "mysql-router-8.4.10-linux-glibc2.28-x86_64.tar.xz",
+          MYSQLSH_INSTALL_SCOPE: "all_mgr",
+          REMOTE_WORK_DIR: "/opt/mysql_innodb_cluster_deploy",
+          SKIP_STEPS: [],
+          // MySQL Instance
+          MYSQL_RUN_USER: "mysql",
+          MYSQL_RUN_GROUP: "mysql",
+          MYSQL_ROOT: "/data/mysql",
+          MYSQL_BASE_SUBDIR: "base",
+          MYSQL_DATA_SUBDIR: "data",
+          MYSQL_ETC_SUBDIR: "etc",
+          MYSQL_LOG_SUBDIR: "log",
+          MYSQL_TMP_SUBDIR: "tmp",
+          MYSQL_BACKUP_SUBDIR: "backup",
+          MYSQL_BINLOG_SUBDIR: "log/binlog",
+          MYSQL_REDOLOG_SUBDIR: "log/redolog",
+          MYSQL_RELAYLOG_SUBDIR: "log/relaylog",
+          MYSQL_ERROR_LOG_SUBDIR: "data",
+          MYSQL_SLOW_LOG_SUBDIR: "data",
+          MYSQL_PORT: 3306,
+          MYSQLX_PORT: 33060,
+          MYSQL_ADMIN_PORT: 33062,
+          MYSQL_GR_PORT: 33061,
+          INNODB_BUFFER_POOL_SIZE: "AUTO",
+          INNODB_BUFFER_POOL_INSTANCES: 8,
+          INNODB_REDO_LOG_CAPACITY: "4G",
+          MYSQL_MAX_CONNECTIONS: 2000,
+          MYSQL_LOWER_CASE_TABLE_NAMES: "1",
+          ENABLE_MYSQL_NATIVE_PASSWORD: false,
+          // MGR
+          CLUSTER_NAME: "prodCluster",
+          MGR_COMM_STACK: "MYSQL",
+          MGR_SINGLE_PRIMARY_MODE: "true",
+          MGR_IP_ALLOWLIST: "AUTOMATIC",
+          MGR_CONSISTENCY: "BEFORE_ON_PRIMARY_FAILOVER",
+          MGR_EXIT_STATE_ACTION: "OFFLINE_MODE",
+          MGR_MEMBER_EXPEL_TIMEOUT: 5,
+          MGR_RECOVERY_METHOD: "clone",
+          // Router
+          ROUTER_RUN_USER: "mysqlrouter",
+          ROUTER_RUN_GROUP: "mysqlrouter",
+          ROUTER_DATA_ROOT: "/data/mysql-router",
+          ROUTER_BASE_DIR: "/data/mysql-router/6446/mysql-router-8.4.10",
+          ROUTER_INSTANCE_NAME: "myrouter01",
+          ROUTER_BASE_PORT: 6446,
+          ROUTER_BIND_ADDRESS: "0.0.0.0",
+          ROUTER_ACCOUNT_HOST: "%",
+          ROUTER_FORCE_PASSWORD_VALIDATION: true,
+          ROUTER_BOOTSTRAP_TARGET: "",
+          CLEANUP_SYSTEM_TUNING: false,
+          // Host Env Baseline
+          HOST_INIT_MODE: "check",
+          EXPECT_TIMEZONE: "Asia/Shanghai",
+          EXPECT_NTP_SERVER: "ntp.aliyun.com",
+          EXPECT_SELINUX: "disabled",
+          EXPECT_THP: "never",
+          EXPECT_NOFILE_MIN: 65535,
+          EXPECT_NPROC_MIN: 65535,
+          INIT_SET_HOSTNAME: false,
+          INIT_SET_HOSTS: true,
+          INIT_SET_TIMEZONE: false,
+          INIT_INSTALL_DEPS: false,
+          INIT_DISABLE_SELINUX: false,
+          INIT_DISABLE_THP: false,
+          INIT_SET_LIMITS: false,
+          INIT_SET_HISTORY: false,
+          ENABLE_SYSCTL_TUNING: false,
+          // Users
+          MYSQL_ROOT_PASSWORD: "Root@ChangeMe2026!",
+          CREATE_BAK_USER: false,
+          BAK_USER: "bak",
+          BAK_HOST: "localhost",
+          BAK_PASSWORD: "Bak@ChangeMe2026!",
+          CREATE_CLUSTER_USER: true,
+          CLUSTER_USER: "clusteruser",
+          CLUSTER_USER_HOST: "%",
+          CLUSTER_USER_PASSWORD: "Cluster@ChangeMe2026!",
+          CREATE_OPS_USER: false,
+          OPS_USER: "ops_admin",
+          OPS_HOST: "10.186.61.%",
+          OPS_PASSWORD: "Ops@ChangeMe2026!",
+          CREATE_MONITOR_USER: false,
+          MONITOR_USER: "monitor",
+          MONITOR_HOST: "10.186.61.%",
+          MONITOR_PASSWORD: "Monitor@ChangeMe2026!",
+          CREATE_DML_USER: false,
+          DML_USER: "app_dml",
+          DML_HOST: "%",
+          DML_PASSWORD: "AppDml@ChangeMe2026!",
+          DML_TARGET_DB: "app_db",
+          DML_AUTO_CREATE_DB: "false",
+          // SSH & tmpuser
+          SSH_USER: "tmpuser",
+          SSH_PORT: 22,
+          SSH_KEY_FILE: "${HOME}/.ssh/id_ed25519_mysql_deploy",
+          USE_SUDO: true,
+          BOOTSTRAP_ADMIN_USER: "root",
+          BOOTSTRAP_ADMIN_KEY_FILE: "",
+          TMP_SSH_KEY_TYPE: "ed25519",
+          TMP_SSH_KEY_COMMENT: "mysql-innodb-cluster-tmpuser",
+          TMP_SSH_PASSWORD: "TmpUser@Deploy2026!"
+        };
+      }
+
+      let state = loadInitialState();
+      let activePreviewFile = "cluster.conf";
+
+      function loadInitialState() {
+        const def = getDefaultState();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return Object.assign(def, parsed);
+          }
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+        return def;
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function isValidIPv4(ip) {
+        const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip || "").trim());
+        if (!m) return false;
+        return [m[1], m[2], m[3], m[4]].every(o => Number(o) >= 0 && Number(o) <= 255);
+      }
+
+      function resolveMysqlDir(sub) {
+        const inst = `${state.MYSQL_ROOT}/${Number(state.MYSQL_PORT) || 3306}`;
+        const v = String(sub || "").trim();
+        if (!v) return inst;
+        return v.startsWith("/") ? v : `${inst}/${v}`;
+      }
+
+      function getDerivedPorts() {
+        const p = Number(state.MYSQL_PORT) || 3306;
+        const xPort = (p * 10 <= 65535) ? (p * 10) : (p + 10000);
+        const adminPort = (p * 10 + 2 <= 65535) ? (p * 10 + 2) : (p + 20000);
+        const rBase = Number(state.ROUTER_BASE_PORT) || 6446;
+        const rHttp = (rBase + 2000 <= 65535) ? (rBase + 2000) : (rBase + 10);
+        return { mysqlPort: p, xPort, adminPort, rBase, rHttp };
+      }
+
+      function calcServerId(ip, port) {
+        if (!isValidIPv4(ip)) return "待填IP自动生成";
+        const parts = String(ip).trim().split(".");
+        const o3 = parseInt(parts[2], 10) || 1;
+        const o4 = parseInt(parts[3], 10) || 1;
+        const p = (parseInt(port, 10) || 3306) % 10000;
+        return `${o3}${String(o4).padStart(3, "0")}${String(p).padStart(4, "0")}`;
+      }
+
+      function generateStrongPassword(len = 16) {
+        const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const lower = "abcdefghijkmnopqrstuvwxyz";
+        const digits = "23456789";
+        const syms = "@#%+=_!";
+        const all = upper + lower + digits + syms;
+        const arr = new Uint32Array(len);
+        if (window.crypto && window.crypto.getRandomValues) {
+          window.crypto.getRandomValues(arr);
+        } else {
+          for (let i = 0; i < len; i++) arr[i] = Math.floor(Math.random() * 100000);
+        }
+        const chars = [
+          upper[arr[0] % upper.length],
+          lower[arr[1] % lower.length],
+          digits[arr[2] % digits.length],
+          syms[arr[3] % syms.length]
+        ];
+        for (let i = 4; i < len; i++) {
+          chars.push(all[arr[i] % all.length]);
+        }
+        // Shuffle
+        for (let i = chars.length - 1; i > 0; i--) {
+          const j = arr[i] % (i + 1);
+          [chars[i], chars[j]] = [chars[j], chars[i]];
+        }
+        return chars.join("");
+      }
+
+      // =========================================================================
+      // Config File Generators (100% compatible with v2.0 deployment scripts)
+      // =========================================================================
+      function genClusterConf() {
+        const mgrLines = state.MGR_NODES.map(n => `  "${n.ip}:${n.host}"`).join("\n");
+        const routerLines = state.ROUTER_NODES.length > 0
+          ? state.ROUTER_NODES.map(n => `  "${n.ip}:${n.host}"`).join("\n")
+          : `  # 未配置独立 Router 节点`;
+        const skipStr = state.SKIP_STEPS.length > 0
+          ? state.SKIP_STEPS.map(s => `"${s}"`).join(" ")
+          : "";
+
+        return `#!/usr/bin/env bash
+###############################################################################
+# 文件名: config/cluster.conf
+# 由 MySQL InnoDB Cluster (8.0+) 可视化配置工具自动生成
+# 配套文件: config/host_env.conf | config/users.conf | config/ssh_trust.conf
+###############################################################################
+
+# =============================================================================
+# 1. SSH 连接与远端执行配置
+# =============================================================================
+SSH_USER="${state.SSH_USER}"
+SSH_PORT=${Number(state.SSH_PORT) || 22}
+SSH_KEY_FILE="${state.SSH_KEY_FILE}"
+USE_SUDO=${state.USE_SUDO ? "true" : "false"}
+SSH_OPTS="-o StrictHostKeyChecking=no -o ConnectTimeout=8 -o BatchMode=yes"
+REMOTE_WORK_DIR="${state.REMOTE_WORK_DIR}"
+
+# =============================================================================
+# 2. 集群架构拓扑定义（第 1 台 MGR 节点为 Primary 种子节点）
+# =============================================================================
+MGR_NODES=(
+${mgrLines}
+)
+
+ROUTER_NODES=(
+${routerLines}
+)
+
+MYSQLSH_INSTALL_SCOPE="${state.MYSQLSH_INSTALL_SCOPE}"
+
+# =============================================================================
+# 3. 软件版本与安装包配置（请将安装包放入 packages/ 目录）
+# =============================================================================
+MYSQL_VERSION="${state.MYSQL_VERSION}"
+MYSQL_PACKAGE="${state.MYSQL_PACKAGE}"
+
+MYSQL_SHELL_VERSION="${state.MYSQL_SHELL_VERSION}"
+MYSQL_SHELL_PACKAGE="${state.MYSQL_SHELL_PACKAGE}"
+
+MYSQL_ROUTER_VERSION="${state.MYSQL_ROUTER_VERSION}"
+MYSQL_ROUTER_PACKAGE="${state.MYSQL_ROUTER_PACKAGE}"
+
+# =============================================================================
+# 4. 预设跳过步骤（命令行 --skip / --step 可临时覆盖）
+# =============================================================================
+SKIP_STEPS=(${skipStr})
+
+# =============================================================================
+# 5. MySQL ${state.MYSQL_VERSION} 实例目录规划与性能参数
+# =============================================================================
+MYSQL_RUN_USER="${state.MYSQL_RUN_USER}"
+MYSQL_RUN_GROUP="${state.MYSQL_RUN_GROUP}"
+MYSQL_ROOT="${state.MYSQL_ROOT}"
+MYSQL_BASE_SUBDIR="${state.MYSQL_BASE_SUBDIR}"
+MYSQL_DATA_SUBDIR="${state.MYSQL_DATA_SUBDIR}"
+MYSQL_ETC_SUBDIR="${state.MYSQL_ETC_SUBDIR}"
+MYSQL_LOG_SUBDIR="${state.MYSQL_LOG_SUBDIR}"
+MYSQL_TMP_SUBDIR="${state.MYSQL_TMP_SUBDIR}"
+MYSQL_BACKUP_SUBDIR="${state.MYSQL_BACKUP_SUBDIR}"
+MYSQL_BINLOG_SUBDIR="${state.MYSQL_BINLOG_SUBDIR}"
+MYSQL_REDOLOG_SUBDIR="${state.MYSQL_REDOLOG_SUBDIR}"
+MYSQL_RELAYLOG_SUBDIR="${state.MYSQL_RELAYLOG_SUBDIR}"
+MYSQL_ERROR_LOG_SUBDIR="${state.MYSQL_ERROR_LOG_SUBDIR}"
+MYSQL_SLOW_LOG_SUBDIR="${state.MYSQL_SLOW_LOG_SUBDIR}"
+MYSQL_PORT=${Number(state.MYSQL_PORT) || 3306}
+MYSQLX_PORT=${getDerivedPorts().xPort}          # 自动由 MYSQL_PORT 派生，防单机多实例冲突
+MYSQL_ADMIN_PORT=${getDerivedPorts().adminPort}     # 自动由 MYSQL_PORT 派生（仅监听 127.0.0.1）
+MYSQL_GR_PORT=AUTO              # 极简建群默认使用 MySQL 8.0+ 官方通信栈
+
+INNODB_BUFFER_POOL_SIZE="${state.INNODB_BUFFER_POOL_SIZE}"
+INNODB_BUFFER_POOL_INSTANCES=${Number(state.INNODB_BUFFER_POOL_INSTANCES) || 8}
+INNODB_REDO_LOG_CAPACITY="${state.INNODB_REDO_LOG_CAPACITY}"
+MYSQL_MAX_CONNECTIONS=${Number(state.MYSQL_MAX_CONNECTIONS) || 2000}
+MYSQL_LOWER_CASE_TABLE_NAMES=${state.MYSQL_LOWER_CASE_TABLE_NAMES}
+ENABLE_MYSQL_NATIVE_PASSWORD=${state.ENABLE_MYSQL_NATIVE_PASSWORD ? "true" : "false"}
+
+# =============================================================================
+# 6. MGR (InnoDB Cluster) 集群参数
+# =============================================================================
+CLUSTER_NAME="${state.CLUSTER_NAME}"
+MGR_COMM_STACK="${state.MGR_COMM_STACK}"
+MGR_SINGLE_PRIMARY_MODE=${state.MGR_SINGLE_PRIMARY_MODE}
+MGR_IP_ALLOWLIST="${state.MGR_IP_ALLOWLIST}"
+MGR_CONSISTENCY="${state.MGR_CONSISTENCY}"
+MGR_EXIT_STATE_ACTION="${state.MGR_EXIT_STATE_ACTION}"
+MGR_MEMBER_EXPEL_TIMEOUT=${Number(state.MGR_MEMBER_EXPEL_TIMEOUT) || 5}
+MGR_RECOVERY_METHOD="${state.MGR_RECOVERY_METHOD}"
+
+# =============================================================================
+# 7. MySQL Router ${state.MYSQL_ROUTER_VERSION} 多节点 / 单机多实例配置
+# =============================================================================
+ROUTER_RUN_USER="${state.ROUTER_RUN_USER}"
+ROUTER_RUN_GROUP="${state.ROUTER_RUN_GROUP}"
+ROUTER_DATA_ROOT="${state.ROUTER_DATA_ROOT}"
+ROUTER_BASE_PORT=${Number(state.ROUTER_BASE_PORT) || 6446}
+ROUTER_BASE_DIR="${state.ROUTER_BASE_DIR}"
+
+ROUTER_INSTANCE_NAME="${state.ROUTER_INSTANCE_NAME}"
+ROUTER_INSTANCE_DIR="\${ROUTER_DATA_ROOT}/\${ROUTER_BASE_PORT}/\${ROUTER_INSTANCE_NAME}"
+ROUTER_HTTP_PORT=${getDerivedPorts().rHttp}            # 自动错开 HTTP REST 端口（防同机多实例 8443 冲突）
+ROUTER_BIND_ADDRESS="${state.ROUTER_BIND_ADDRESS}"
+ROUTER_ACCOUNT_HOST="${state.ROUTER_ACCOUNT_HOST}"
+ROUTER_FORCE_PASSWORD_VALIDATION=${state.ROUTER_FORCE_PASSWORD_VALIDATION ? "true" : "false"}
+ROUTER_BOOTSTRAP_TARGET="${state.ROUTER_BOOTSTRAP_TARGET}"
+
+# =============================================================================
+# 8. 清理配置
+# =============================================================================
+CLEANUP_SYSTEM_TUNING=${state.CLEANUP_SYSTEM_TUNING ? "true" : "false"}
+`;
+      }
+
+      function genHostEnvConf() {
+        const seen = new Set();
+        const allNodes = [];
+        [...state.MGR_NODES, ...state.ROUTER_NODES].forEach(n => {
+          if (n.ip && !seen.has(n.ip)) {
+            seen.add(n.ip);
+            allNodes.push(`  "${n.ip}:${n.host}"`);
+          }
+        });
+
+        return `#!/usr/bin/env bash
+###############################################################################
+# 文件名: config/host_env.conf
+# 作用:   主机 IP-主机名映射与环境合规基线配置（非侵入式设计）
+# 说明:   01_init_host.sh 先只读巡检对比并展示差异表，不一致项按 HOST_INIT_MODE 处理
+###############################################################################
+
+# 初始化执行模式: prompt[逐项确认] / check[仅只读巡检] / apply[自动修正]
+HOST_INIT_MODE="check"
+
+# 主机 IP 与期望主机名映射表（自动由拓扑节点去重生成）
+HOST_ENV_MAP=(
+${allNodes.join("\n")}
+)
+
+# 环境合规基线推荐值
+EXPECT_TIMEZONE="${state.EXPECT_TIMEZONE}"
+EXPECT_SELINUX="${state.EXPECT_SELINUX}"
+EXPECT_THP="${state.EXPECT_THP}"
+EXPECT_NOFILE_MIN=${Number(state.EXPECT_NOFILE_MIN) || 65535}
+EXPECT_NPROC_MIN=${Number(state.EXPECT_NPROC_MIN) || 65535}
+
+# 各项变更开关（true=不一致时允许确认后修改，false=仅巡检不修改）
+INIT_SET_HOSTNAME=${state.INIT_SET_HOSTNAME ? "true" : "false"}
+INIT_SET_HOSTS=${state.INIT_SET_HOSTS ? "true" : "false"}
+INIT_SET_TIMEZONE=${state.INIT_SET_TIMEZONE ? "true" : "false"}
+INIT_INSTALL_DEPS=${state.INIT_INSTALL_DEPS ? "true" : "false"}
+INIT_DISABLE_SELINUX=${state.INIT_DISABLE_SELINUX ? "true" : "false"}
+INIT_DISABLE_THP=${state.INIT_DISABLE_THP ? "true" : "false"}
+INIT_SET_LIMITS=${state.INIT_SET_LIMITS ? "true" : "false"}
+INIT_SET_HISTORY=${state.INIT_SET_HISTORY ? "true" : "false"}
+
+# 是否写入 /etc/sysctl.d/99-mysql-innodb-cluster.conf（默认 false，减少对宿主机内核侵入）
+ENABLE_SYSCTL_TUNING=${state.ENABLE_SYSCTL_TUNING ? "true" : "false"}
+`;
+      }
+
+      function genUsersConf() {
+        return `#!/usr/bin/env bash
+###############################################################################
+# 文件名: config/users.conf
+# 作用:   MySQL ${state.MYSQL_VERSION} 数据库账户体系与权限配置
+# 说明:   Step 03 全程在 SET SESSION sql_log_bin = 0; 下执行，不产生本地 GTID
+###############################################################################
+
+# 1. root@localhost 管理员密码
+MYSQL_ROOT_PASSWORD="${state.MYSQL_ROOT_PASSWORD}"
+
+# 2. 本地备份用户
+CREATE_BAK_USER=${state.CREATE_BAK_USER ? "true" : "false"}
+BAK_USER="${state.BAK_USER}"
+BAK_HOST="${state.BAK_HOST}"
+BAK_PASSWORD="${state.BAK_PASSWORD}"
+
+# 3. InnoDB Cluster 集群管理用户（MySQL Shell 建群 & MySQL Router bootstrap）
+CREATE_CLUSTER_USER=${state.CREATE_CLUSTER_USER ? "true" : "false"}
+CLUSTER_USER="${state.CLUSTER_USER}"
+CLUSTER_USER_HOST="${state.CLUSTER_USER_HOST}"
+CLUSTER_USER_PASSWORD="${state.CLUSTER_USER_PASSWORD}"
+
+# 4. 运维排障用户
+CREATE_OPS_USER=${state.CREATE_OPS_USER ? "true" : "false"}
+OPS_USER="${state.OPS_USER}"
+OPS_HOST="${state.OPS_HOST}"
+OPS_PASSWORD="${state.OPS_PASSWORD}"
+
+# 5. 监控采集用户
+CREATE_MONITOR_USER=${state.CREATE_MONITOR_USER ? "true" : "false"}
+MONITOR_USER="${state.MONITOR_USER}"
+MONITOR_HOST="${state.MONITOR_HOST}"
+MONITOR_PASSWORD="${state.MONITOR_PASSWORD}"
+
+# 6. 业务 DML 用户（最小权限）
+CREATE_DML_USER=${state.CREATE_DML_USER ? "true" : "false"}
+DML_USER="${state.DML_USER}"
+DML_HOST="${state.DML_HOST}"
+DML_PASSWORD="${state.DML_PASSWORD}"
+DML_TARGET_DB="${state.DML_TARGET_DB}"
+DML_AUTO_CREATE_DB=${state.DML_AUTO_CREATE_DB}
+`;
+      }
+
+      function genSshTrustConf() {
+        const seen = new Set();
+        const ips = [];
+        [...state.MGR_NODES, ...state.ROUTER_NODES].forEach(n => {
+          if (n.ip && !seen.has(n.ip)) {
+            seen.add(n.ip);
+            ips.push(`  "${n.ip}"`);
+          }
+        });
+
+        return `#!/usr/bin/env bash
+###############################################################################
+# 文件名: config/ssh_trust.conf
+# 作用:   tmpuser 临时运维用户 SSH 免密搭建、验证与撤销配置
+# 配套脚本: scripts/manage_ssh_trust.sh (或 ./deploy_innodb_cluster.sh --ssh-trust)
+###############################################################################
+
+TMP_SSH_USER="${state.SSH_USER}"
+TMP_SSH_PASSWORD="${state.TMP_SSH_PASSWORD}"
+BOOTSTRAP_ADMIN_USER="${state.BOOTSTRAP_ADMIN_USER}"
+BOOTSTRAP_SSH_PORT=${Number(state.SSH_PORT) || 22}
+BOOTSTRAP_ADMIN_KEY_FILE="${state.BOOTSTRAP_ADMIN_KEY_FILE}"
+
+TMP_SSH_KEY_TYPE="${state.TMP_SSH_KEY_TYPE}"
+TMP_SSH_KEY_FILE="${state.SSH_KEY_FILE}"
+TMP_SSH_KEY_COMMENT="${state.TMP_SSH_KEY_COMMENT}"
+
+TMP_SSH_TARGET_IPS=(
+${ips.join("\n")}
+)
+
+TMP_SSH_ENABLE_SUDO=${state.USE_SUDO ? "true" : "false"}
+TMP_SUDOERS_FILE="/etc/sudoers.d/tmpuser-mysql-deploy"
+`;
+      }
+
+      function getGeneratedFileContent(filename) {
+        switch (filename) {
+          case "cluster.conf": return genClusterConf();
+          case "host_env.conf": return genHostEnvConf();
+          case "users.conf": return genUsersConf();
+          case "ssh_trust.conf": return genSshTrustConf();
+          default: return "";
+        }
+      }
+
+      // =========================================================================
+      // Pure-JS Zero-Dependency ZIP Builder (Store + CRC32) for Offline Intranet
+      // =========================================================================
+      const crcTable = (function () {
+        const table = new Uint32Array(256);
+        for (let n = 0; n < 256; n++) {
+          let c = n;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          table[n] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function crc32(bytes) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+
+      function buildZipBlob(files) {
+        const enc = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        files.forEach(f => {
+          const nameBytes = enc.encode(f.path);
+          const dataBytes = enc.encode(f.content);
+          const crc = crc32(dataBytes);
+          const size = dataBytes.length;
+
+          // Local file header (30 bytes + name)
+          const lh = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(lh.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true); // UTF-8
+          lv.setUint16(8, 0, true);      // Store
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, size, true);
+          lv.setUint32(22, size, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          lh.set(nameBytes, 30);
+          localParts.push(lh, dataBytes);
+
+          // Central directory header (46 bytes + name)
+          const ch = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(ch.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 0x0314, true); // Unix
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, size, true);
+          cv.setUint32(24, size, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0o100644 << 16, true);
+          cv.setUint32(42, offset, true);
+          ch.set(nameBytes, 46);
+          centralParts.push(ch);
+
+          offset += lh.length + dataBytes.length;
+        });
+
+        const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, cdSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 150);
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast(`已复制 ${label}`),
+            () => fallbackCopy(text, label)
+          );
+        } else {
+          fallbackCopy(text, label);
+        }
+      }
+
+      function fallbackCopy(text, label) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast(`已复制 ${label}`);
+        } catch (e) {
+          showToast("复制失败，请手动选中代码框复制");
+        }
+        document.body.removeChild(ta);
+      }
+
+      // =========================================================================
+      // Render Dynamic UI Components
+      // =========================================================================
+      function renderNodeLists() {
+        const mgrBox = document.getElementById("mgrNodesContainer");
+        mgrBox.innerHTML = state.MGR_NODES.map((n, idx) => {
+          const hintIp = `192.168.1.${10 + idx}`;
+          const hintHost = `mgr-node${String(idx + 1).padStart(2, "0")}`;
+          return `
+          <div class="node-row">
+            <span class="role-pill ${idx === 0 ? "pill-primary" : "pill-secondary"}">${idx === 0 ? "PRIMARY" : "MGR-" + (idx + 1)}</span>
+            <input type="text" value="${escapeHtml(n.ip)}" placeholder="请输入节点 IP (如 ${hintIp})" data-mgr-ip="${idx}" />
+            <input type="text" value="${escapeHtml(n.host)}" placeholder="请输入主机名 (如 ${hintHost})" data-mgr-host="${idx}" />
+            <button type="button" class="btn btn-danger-ghost" data-del-mgr="${idx}" ${state.MGR_NODES.length <= 1 ? "disabled" : ""}>删除</button>
+          </div>`;
+        }).join("");
+
+        const rtrBox = document.getElementById("routerNodesContainer");
+        if (state.ROUTER_NODES.length === 0) {
+          rtrBox.innerHTML = `<div style="font-size:12px;color:#64748b;padding:6px 2px;">当前未配置独立 Router 节点，点击右上角“添加 Router 节点”即可启用路由层。</div>`;
+        } else {
+          rtrBox.innerHTML = state.ROUTER_NODES.map((n, idx) => {
+            const hintIp = `192.168.1.${15 + idx}`;
+            const hintHost = `mysql-router${String(idx + 1).padStart(2, "0")}`;
+            return `
+            <div class="node-row">
+              <span class="role-pill pill-router">ROUTER-${idx + 1}</span>
+              <input type="text" value="${escapeHtml(n.ip)}" placeholder="请输入 Router IP (如 ${hintIp})" data-rtr-ip="${idx}" />
+              <input type="text" value="${escapeHtml(n.host)}" placeholder="请输入主机名 (如 ${hintHost})" data-rtr-host="${idx}" />
+              <button type="button" class="btn btn-danger-ghost" data-del-rtr="${idx}">删除</button>
+            </div>`;
+          }).join("");
+        }
+
+        // Bind node inputs
+        mgrBox.querySelectorAll("[data-mgr-ip]").forEach(el => {
+          el.addEventListener("input", () => {
+            state.MGR_NODES[Number(el.dataset.mgrIp)].ip = el.value.trim();
+            renderOutputs();
+          });
+        });
+        mgrBox.querySelectorAll("[data-mgr-host]").forEach(el => {
+          el.addEventListener("input", () => {
+            state.MGR_NODES[Number(el.dataset.mgrHost)].host = el.value.trim();
+            renderOutputs();
+          });
+        });
+        mgrBox.querySelectorAll("[data-del-mgr]").forEach(el => {
+          el.addEventListener("click", () => {
+            if (state.MGR_NODES.length <= 1) return;
+            state.MGR_NODES.splice(Number(el.dataset.delMgr), 1);
+            renderNodeLists();
+            renderOutputs();
+          });
+        });
+
+        rtrBox.querySelectorAll("[data-rtr-ip]").forEach(el => {
+          el.addEventListener("input", () => {
+            state.ROUTER_NODES[Number(el.dataset.rtrIp)].ip = el.value.trim();
+            renderOutputs();
+          });
+        });
+        rtrBox.querySelectorAll("[data-rtr-host]").forEach(el => {
+          el.addEventListener("input", () => {
+            state.ROUTER_NODES[Number(el.dataset.rtrHost)].host = el.value.trim();
+            renderOutputs();
+          });
+        });
+        rtrBox.querySelectorAll("[data-del-rtr]").forEach(el => {
+          el.addEventListener("click", () => {
+            state.ROUTER_NODES.splice(Number(el.dataset.delRtr), 1);
+            renderNodeLists();
+            renderOutputs();
+          });
+        });
+      }
+
+      function renderSkipSteps() {
+        const box = document.getElementById("skipStepsContainer");
+        box.innerHTML = ALL_STEPS_META.map(s => {
+          const checked = state.SKIP_STEPS.includes(s.id) ? "checked" : "";
+          return `
+            <label class="check-chip">
+              <input type="checkbox" data-skip-id="${s.id}" ${checked} />
+              <span>${escapeHtml(s.label)}</span>
+            </label>
+          `;
+        }).join("");
+        box.querySelectorAll("[data-skip-id]").forEach(el => {
+          el.addEventListener("change", () => {
+            const id = el.dataset.skipId;
+            if (el.checked) {
+              if (!state.SKIP_STEPS.includes(id)) state.SKIP_STEPS.push(id);
+            } else {
+              state.SKIP_STEPS = state.SKIP_STEPS.filter(x => x !== id);
+            }
+            renderOutputs();
+          });
+        });
+      }
+
+      function syncFormFromState() {
+        document.querySelectorAll("[data-bind]").forEach(el => {
+          const key = el.dataset.bind;
+          if (el.type === "checkbox") {
+            el.checked = Boolean(state[key]);
+          } else {
+            el.value = state[key] !== undefined ? String(state[key]) : "";
+          }
+        });
+        renderNodeLists();
+        renderSkipSteps();
+      }
+
+      function renderHealthBadges() {
+        const badges = [];
+        const mgrCount = state.MGR_NODES.length;
+        const rtrCount = state.ROUTER_NODES.length;
+        document.getElementById("topoSummaryBadge").textContent = `${mgrCount} MGR + ${rtrCount} Router`;
+
+        if (mgrCount >= 3 && mgrCount % 2 === 1) {
+          badges.push(`<span class="badge badge-ok">MGR 奇数节点 (${mgrCount}台) 合规</span>`);
+        } else if (mgrCount < 3) {
+          badges.push(`<span class="badge badge-warn">MGR 少于 3 节点，不具备自动容错</span>`);
+        } else {
+          badges.push(`<span class="badge badge-warn">MGR 为偶数节点 (${mgrCount}台)，易脑裂</span>`);
+        }
+
+        const allN = [...state.MGR_NODES, ...state.ROUTER_NODES];
+        const emptyNodes = allN.filter(n => !String(n.ip || "").trim() || !String(n.host || "").trim());
+        const invalidIps = allN.filter(n => String(n.ip || "").trim() && !isValidIPv4(n.ip));
+        if (emptyNodes.length > 0) {
+          badges.push(`<span class="badge badge-warn">待填写 ${emptyNodes.length} 台节点 IP / 主机名</span>`);
+        }
+        if (invalidIps.length > 0) {
+          badges.push(`<span class="badge badge-err">存在 ${invalidIps.length} 个非法 IP 格式</span>`);
+        }
+
+        badges.push(`<span class="badge badge-ok">主机基线只读检查 (零侵入)</span>`);
+
+        const defaultPwdLeft = [
+          state.MYSQL_ROOT_PASSWORD,
+          state.CLUSTER_USER_PASSWORD,
+          state.BAK_PASSWORD
+        ].some(p => String(p).includes("ChangeMe"));
+        if (defaultPwdLeft) {
+          badges.push(`<span class="badge badge-warn">请修改默认密码后再上线</span>`);
+        } else {
+          badges.push(`<span class="badge badge-ok">已自定义生产密码</span>`);
+        }
+
+        document.getElementById("healthBadges").innerHTML = badges.join("");
+      }
+
+      function renderTopologySVG() {
+        const mgrNodes = state.MGR_NODES;
+        const rtrNodes = state.ROUTER_NODES;
+        const basePort = Number(state.ROUTER_BASE_PORT) || 6446;
+        const rwPort = basePort;
+        const roPort = basePort + 1;
+        const xRwPort = basePort + 2;
+        const xRoPort = basePort + 3;
+        const { mysqlPort, xPort } = getDerivedPorts();
+        const commDesc = `官方极简默认 (复用 :${mysqlPort})`;
+
+        const maxCols = Math.max(mgrNodes.length, rtrNodes.length, 3);
+        const cardW = 186;
+        const gap = 16;
+        const svgW = Math.max(660, maxCols * cardW + (maxCols - 1) * gap + 64);
+        const cx = svgW / 2;
+
+        // Calculate Y coordinates cleanly
+        const appY = 16;
+        const rtrBoxY = 104;
+        const rtrBoxH = rtrNodes.length > 0 ? 124 : 58;
+        const mgrBoxY = rtrBoxY + rtrBoxH + 44;
+        const mgrBoxH = 158;
+        const mgmtY = mgrBoxY + mgrBoxH + 22;
+        const svgH = mgmtY + 62;
+
+        let svg = `<svg viewBox="0 0 ${svgW} ${svgH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MySQL InnoDB Cluster 架构拓扑图">
+          <defs>
+            <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+            </marker>
+            <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+            </marker>
+          </defs>
+
+          <!-- Layer 1: App / VIP -->
+          <rect x="${cx - 170}" y="${appY}" width="340" height="50" rx="10" fill="#0f172a" />
+          <text x="${cx}" y="${appY + 21}" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">业务应用 / 客户端 / VIP 负载均衡</text>
+          <text x="${cx}" y="${appY + 39}" text-anchor="middle" fill="#7dd3fc" font-size="11">RW:${rwPort}  |  RO:${roPort}  |  X-RW:${xRwPort}  |  X-RO:${xRoPort}</text>
+
+          <line x1="${cx}" y1="${appY + 50}" x2="${cx}" y2="${rtrBoxY - 4}" stroke="#0284c7" stroke-width="2" marker-end="url(#arrowBlue)" />
+
+          <!-- Layer 2: MySQL Router -->
+          <rect x="20" y="${rtrBoxY}" width="${svgW - 40}" height="${rtrBoxH}" rx="12" fill="#eef2ff" stroke="#818cf8" stroke-width="1.5" />
+          <text x="36" y="${rtrBoxY + 22}" fill="#312e81" font-size="12.5" font-weight="700">MySQL Router ${escapeHtml(state.MYSQL_ROUTER_VERSION)} 路由层  [实例: ${escapeHtml(state.ROUTER_INSTANCE_NAME)} | 目录: ${escapeHtml(state.ROUTER_DATA_ROOT)}/${rwPort}/${escapeHtml(state.ROUTER_INSTANCE_NAME)}]</text>`;
+
+        if (rtrNodes.length === 0) {
+          svg += `<text x="${cx}" y="${rtrBoxY + 42}" text-anchor="middle" fill="#4f46e5" font-size="12">未配置独立 Router 节点（客户端直连 MGR 端口 ${mysqlPort}）</text>`;
+        } else {
+          const totalW = rtrNodes.length * cardW + (rtrNodes.length - 1) * gap;
+          const startX = (svgW - totalW) / 2;
+          rtrNodes.forEach((r, idx) => {
+            const rx = startX + idx * (cardW + gap);
+            const ry = rtrBoxY + 34;
+            svg += `
+              <rect x="${rx}" y="${ry}" width="${cardW}" height="74" rx="8" fill="#ffffff" stroke="#a5b4fc" stroke-width="1.2" />
+              <rect x="${rx + 8}" y="${ry + 8}" width="64" height="18" rx="9" fill="#e0e7ff" />
+              <text x="${rx + 40}" y="${ry + 20}" text-anchor="middle" fill="#3730a3" font-size="10" font-weight="700">ROUTER-${idx + 1}</text>
+              <text x="${rx + 80}" y="${ry + 21}" fill="#0f172a" font-size="11.5" font-weight="700">${escapeHtml(r.host || "待填主机名")}</text>
+              <text x="${rx + 10}" y="${ry + 43}" fill="#334155" font-size="11.5" font-family="monospace">${escapeHtml(r.ip || "待填IP")}</text>
+              <text x="${rx + 10}" y="${ry + 61}" fill="#64748b" font-size="10">RW:${rwPort}/RO:${roPort} · HTTP:${getDerivedPorts().rHttp} · ${escapeHtml(state.ROUTER_RUN_USER)}</text>
+            `;
+          });
+        }
+
+        // Arrow Router -> MGR
+        svg += `
+          <line x1="${cx}" y1="${rtrBoxY + rtrBoxH}" x2="${cx}" y2="${mgrBoxY - 4}" stroke="#059669" stroke-width="2" marker-end="url(#arrowGreen)" />
+          <rect x="${cx - 138}" y="${rtrBoxY + rtrBoxH + 9}" width="276" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1" />
+          <text x="${cx}" y="${rtrBoxY + rtrBoxH + 24}" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">拓扑感知 &amp; 读写分离 (Classic:${mysqlPort} / X:${xPort})</text>
+
+          <!-- Layer 3: MGR Cluster -->
+          <rect x="20" y="${mgrBoxY}" width="${svgW - 40}" height="${mgrBoxH}" rx="12" fill="#ecfdf5" stroke="#34d399" stroke-width="1.5" />
+          <text x="36" y="${mgrBoxY + 22}" fill="#064e3b" font-size="12.5" font-weight="700">MySQL ${escapeHtml(state.MYSQL_VERSION)} InnoDB Cluster [${escapeHtml(state.CLUSTER_NAME)}]  ·  ${state.MGR_SINGLE_PRIMARY_MODE === "true" ? "单主模式" : "多主模式"}  ·  ${escapeHtml(commDesc)}</text>
+          <text x="36" y="${mgrBoxY + 40}" fill="#047857" font-size="11">目录: ${escapeHtml(state.MYSQL_ROOT)}/${mysqlPort}/{base,data,etc,log/{binlog,redolog,relaylog},tmp,backup} (错误/慢日志在 ${escapeHtml(state.MYSQL_ERROR_LOG_SUBDIR)}/)  |  恢复: ${escapeHtml(state.MGR_RECOVERY_METHOD)}</text>`;
+
+        const mgrTotalW = mgrNodes.length * cardW + (mgrNodes.length - 1) * gap;
+        const mgrStartX = (svgW - mgrTotalW) / 2;
+        mgrNodes.forEach((m, idx) => {
+          const mx = mgrStartX + idx * (cardW + gap);
+          const my = mgrBoxY + 52;
+          const isPrimary = idx === 0;
+          const pillFill = isPrimary ? "#e0f2fe" : "#d1fae5";
+          const pillText = isPrimary ? "#0369a1" : "#065f46";
+          const roleText = isPrimary ? "PRIMARY R/W" : "SECONDARY R/O";
+          const sid = calcServerId(m.ip, mysqlPort);
+          svg += `
+            <rect x="${mx}" y="${my}" width="${cardW}" height="90" rx="9" fill="#ffffff" stroke="${isPrimary ? "#0284c7" : "#6ee7b7"}" stroke-width="${isPrimary ? "1.8" : "1.2"}" />
+            <rect x="${mx + 8}" y="${my + 8}" width="86" height="18" rx="9" fill="${pillFill}" />
+            <text x="${mx + 51}" y="${my + 20}" text-anchor="middle" fill="${pillText}" font-size="9.5" font-weight="700">${roleText}</text>
+            <text x="${mx + 10}" y="${my + 43}" fill="#0f172a" font-size="12" font-weight="700">${escapeHtml(m.host || "待填主机名")}</text>
+            <text x="${mx + 10}" y="${my + 60}" fill="#334155" font-size="11.5" font-family="monospace">${escapeHtml(m.ip || "待填IP")}:${mysqlPort}</text>
+            <text x="${mx + 10}" y="${my + 78}" fill="#64748b" font-size="10">server_id=${sid}</text>
+          `;
+        });
+
+        // Layer 4: Management Plane
+        svg += `
+          <rect x="20" y="${mgmtY}" width="${svgW - 40}" height="46" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 3" />
+          <text x="36" y="${mgmtY + 19}" fill="#334155" font-size="11.5" font-weight="700">管理与运维平面：主控机 --(SSH:${state.SSH_PORT} 用户:${escapeHtml(state.SSH_USER)} sudo:${state.USE_SUDO})--&gt; 全集群节点</text>
+          <text x="36" y="${mgmtY + 36}" fill="#64748b" font-size="11">MySQL Shell ${escapeHtml(state.MYSQL_SHELL_VERSION)} (${escapeHtml(state.MYSQLSH_INSTALL_SCOPE)})  |  主机基线: 仅只读检查与提示 (零侵入)</text>
+        </svg>`;
+
+        document.getElementById("topoSvgContainer").innerHTML = svg;
+      }
+
+      // =========================================================================
+      // Lightweight Zero-Dependency Syntax Highlighters (Conf & Shell/SQL)
+      // =========================================================================
+      function highlightConf(raw) {
+        return raw.split("\n").map(line => {
+          const esc = escapeHtml(line);
+          if (/^\s*#/.test(line)) {
+            return `<span class="hl-comment">${esc}</span>`;
+          }
+          // Split inline comment outside quotes
+          const m = /^(\s*[A-Za-z_][A-Za-z0-9_]*)(=)(.*)$/.exec(line);
+          if (m) {
+            const key = escapeHtml(m[1]);
+            let val = escapeHtml(m[3]);
+            // Highlight trailing comment
+            let commentPart = "";
+            const cIdx = val.indexOf(" #");
+            if (cIdx !== -1 && (val.slice(0, cIdx).split("&quot;").length - 1) % 2 === 0) {
+              commentPart = `<span class="hl-comment">${val.slice(cIdx)}</span>`;
+              val = val.slice(0, cIdx);
+            }
+            // Highlight strings, booleans, numbers
+            val = val
+              .replace(/(&quot;[^&]*?&quot;)/g, '<span class="hl-str">$1</span>')
+              .replace(/\b(true|false)\b/g, '<span class="hl-bool">$1</span>')
+              .replace(/(^|\s)(\d+)(?=\s|$)/g, '$1<span class="hl-num">$2</span>');
+            return `<span class="hl-key">${key}</span><span class="hl-op">=</span>${val}${commentPart}`;
+          }
+          // Array items inside (...)
+          if (/^\s*&quot;/.test(esc)) {
+            return esc.replace(/(&quot;[^&]*?&quot;)/g, '<span class="hl-str">$1</span>');
+          }
+          return esc;
+        }).join("\n");
+      }
+
+      function highlightShell(raw) {
+        return raw.split("\n").map(line => {
+          if (/^\s*#/.test(line)) {
+            return `<span class="hl-comment">${escapeHtml(line)}</span>`;
+          }
+          let h = escapeHtml(line);
+          // Highlight quoted strings first using placeholders to avoid inner replacement collisions
+          const tokens = [];
+          h = h.replace(/(&quot;[^&]*?&quot;|'[^']*?')/g, match => {
+            const idx = tokens.length;
+            let inner = match.replace(/\b(SELECT|FROM|WHERE|AS|NOT|LIKE)\b/g, '<span class="hl-sql">$1</span>');
+            tokens.push(`<span class="hl-str">${inner}</span>`);
+            return `@@TOK_${idx}@@`;
+          });
+          // Commands
+          h = h.replace(/(^|\s|&amp;&amp;\s*|\|\s*)(unzip|sudo|systemctl|mysqlsh|tail|ss|grep|echo|tee|cp|chmod|apt-get|dnf|yum|firewall-cmd|grubby|setenforce|sed|ln|chronyc|sysctl|rpm|cat|ldconfig|timedatectl|hostnamectl|\.\/deploy_innodb_cluster\.sh|[^\s]+\/bin\/mysql)(?=\s|$)/g,
+            '$1<span class="hl-cmd">$2</span>');
+          // Flags (-x, --long-flag)
+          h = h.replace(/(^|\s)(--?[A-Za-z0-9_-]+)/g, '$1<span class="hl-flag">$2</span>');
+          // Operators
+          h = h.replace(/(&amp;&amp;|\||&lt;&lt;)/g, '<span class="hl-op">$1</span>');
+          // Restore tokens
+          h = h.replace(/@@TOK_(\d+)@@/g, (_, i) => tokens[Number(i)]);
+          return h;
+        }).join("\n");
+      }
+
+      function getEnabledAccounts() {
+        const list = [
+          {
+            role: "root 管理员 (必选)",
+            account: "root@localhost",
+            password: state.MYSQL_ROOT_PASSWORD,
+            scope: "ALL PRIVILEGES (*.*)"
+          }
+        ];
+        if (state.CREATE_CLUSTER_USER) {
+          list.push({
+            role: "InnoDB Cluster 集群管理 (必选)",
+            account: `${state.CLUSTER_USER}@${state.CLUSTER_USER_HOST}`,
+            password: state.CLUSTER_USER_PASSWORD,
+            scope: "MGR / Clone / Router 全套管理权限"
+          });
+        }
+        if (state.CREATE_BAK_USER) {
+          list.push({
+            role: "本地备份用户",
+            account: `${state.BAK_USER}@${state.BAK_HOST}`,
+            password: state.BAK_PASSWORD,
+            scope: "RELOAD, SELECT, REPLICATION CLIENT, PROCESS, BACKUP_ADMIN"
+          });
+        }
+        if (state.CREATE_OPS_USER) {
+          list.push({
+            role: "运维排障用户",
+            account: `${state.OPS_USER}@${state.OPS_HOST}`,
+            password: state.OPS_PASSWORD,
+            scope: "SELECT, PROCESS, SHOW DATABASES, SHOW VIEW, REPLICATION CLIENT"
+          });
+        }
+        if (state.CREATE_MONITOR_USER) {
+          list.push({
+            role: "监控采集用户",
+            account: `${state.MONITOR_USER}@${state.MONITOR_HOST}`,
+            password: state.MONITOR_PASSWORD,
+            scope: "PROCESS, REPLICATION CLIENT, SELECT (*.*)"
+          });
+        }
+        if (state.CREATE_DML_USER) {
+          const scopeDb = state.DML_TARGET_DB === "*" ? "*.*" : `${state.DML_TARGET_DB}.*`;
+          list.push({
+            role: "业务 DML 用户",
+            account: `${state.DML_USER}@${state.DML_HOST}`,
+            password: state.DML_PASSWORD,
+            scope: `SELECT, INSERT, UPDATE, DELETE (${scopeDb})`
+          });
+        }
+        return list;
+      }
+
+      function buildAccountsText() {
+        const list = getEnabledAccounts();
+        const header = [
+          `# MySQL InnoDB Cluster [${state.CLUSTER_NAME}] 已启用账户清单`,
+          `# 生成时间: ${new Date().toLocaleString()}`,
+          `# ------------------------------------------------------------------`
+        ];
+        const rows = list.map((a, i) =>
+          `${i + 1}. [${a.role}]\n   账号: ${a.account}\n   密码: ${a.password}\n   权限: ${a.scope}`
+        );
+        return [...header, ...rows].join("\n\n") + "\n";
+      }
+
+      function renderEnabledAccountsTable() {
+        const wrap = document.getElementById("enabledAccountsTableWrap");
+        if (!wrap) return;
+        const list = getEnabledAccounts();
+        wrap.innerHTML = `
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>账户角色</th>
+                <th>用户名@主机</th>
+                <th>密码</th>
+                <th>权限范围</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(a => `
+                <tr>
+                  <td><strong>${escapeHtml(a.role)}</strong></td>
+                  <td><code>${escapeHtml(a.account)}</code></td>
+                  <td><code>${escapeHtml(a.password)}</code></td>
+                  <td>${escapeHtml(a.scope)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      function renderCodePreview() {
+        document.getElementById("previewFilePath").textContent = `config/${activePreviewFile}`;
+        document.getElementById("codePreview").innerHTML = highlightConf(getGeneratedFileContent(activePreviewFile));
+      }
+
+      function renderCommandGuide() {
+        const cmds = [
+          {
+            title: "1. 解压 3 个压缩包并进入脚本目录",
+            cmd: "unzip -o mysql-innodb-cluster-deploy.zip\nunzip -o config.zip -d ./mysql-innodb-cluster-deploy/\nunzip -o mysql_packages.zip -d ./mysql-innodb-cluster-deploy/packages/\ncd ./mysql-innodb-cluster-deploy",
+            note: `<strong>上传位置说明：</strong>请先将 <code>config.zip</code>、<code>mysql_packages.zip</code>、<code>mysql-innodb-cluster-deploy.zip</code> 3个压缩包上传到<strong>同级目录</strong>。<br>• <code>mysql-innodb-cluster-deploy.zip</code>：配套自动化部署脚本包；<br>• <code>config.zip</code>：本配置平台导出的 4 份配置文件包；<br>• <code>mysql_packages.zip</code>：包含 MySQL Server、MySQL Shell、MySQL Router 三个官方安装包（例如 <code>${escapeHtml(state.MYSQL_PACKAGE)}</code>、<code>${escapeHtml(state.MYSQL_SHELL_PACKAGE)}</code>、<code>${escapeHtml(state.MYSQL_ROUTER_PACKAGE)}</code>）。`
+          },
+          {
+            title: "2. 预览生效配置（密码脱敏）与终端拓扑图",
+            cmd: "./deploy_innodb_cluster.sh --preview-config"
+          },
+          {
+            title: `3. 搭建并验证 ${state.SSH_USER} SSH 免密与 sudo 权限`,
+            cmd: "./deploy_innodb_cluster.sh --ssh-trust setup"
+          },
+          {
+            title: "4. 先做只读主机基线巡检（只检查与提示，绝不修改宿主机）",
+            cmd: "./deploy_innodb_cluster.sh --steps 00_check_and_sync,01_init_host"
+          },
+          {
+            title: "5. 正式全量部署（极简 MGR 建群 + MySQL Router 自动配置）",
+            cmd: "./deploy_innodb_cluster.sh",
+            note: `<strong>部署前提醒：</strong>执行正式部署命令前，请先结合第 4 步只读巡检结果，按需参考上方 <strong>「3. 主机基线」</strong> 标签页中的优化命令，先行完成主机基线优化（如时间同步、SELinux、THP 关闭、limits 文件句柄限制、sysctl 内核参数及防火墙端口放行等）。`
+          },
+          {
+            title: `6. 部署收尾：精准撤回 ${state.SSH_USER} 免密并删除临时账号`,
+            cmd: "./deploy_innodb_cluster.sh --ssh-trust revoke --delete-user"
+          }
+        ];
+
+        const box = document.getElementById("cmdGuideContainer");
+        box.innerHTML = cmds.map((c, i) => `
+          <div class="cmd-item">
+            <div class="cmd-label">
+              <span class="cmd-title-wrap"><span class="step-num">${i + 1}</span><span>${escapeHtml(c.title.replace(/^\d+\.\s*/, ""))}</span></span>
+              <button type="button" class="btn btn-sm" data-copy-cmd="${i}">复制</button>
+            </div>
+            <div class="cmd-code">${highlightShell(c.cmd)}</div>
+            ${c.note ? `<div class="cmd-note">${c.note}</div>` : ""}
+          </div>
+        `).join("");
+
+        box.querySelectorAll("[data-copy-cmd]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.copyCmd);
+            copyText(cmds[idx].cmd, "执行命令");
+          });
+        });
+      }
+
+      function renderMysqlDirTree() {
+        const el = document.getElementById("mysqlDirTreePreview");
+        if (!el) return;
+        const p = Number(state.MYSQL_PORT) || 3306;
+        const root = `${state.MYSQL_ROOT}/${p}`;
+        const baseSpan = document.getElementById("dirBasePathDisplay");
+        if (baseSpan) baseSpan.textContent = `${root}/`;
+        el.textContent = [
+          `目录规划实时预览 (${root}):`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_BASE_SUBDIR)}   (MySQL 软件目录)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_DATA_SUBDIR)}   (数据目录 / mysqld.sock / mysqld.pid)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_ETC_SUBDIR)}/my.cnf`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_LOG_SUBDIR)}/`,
+          `  │    ├── ${resolveMysqlDir(state.MYSQL_BINLOG_SUBDIR)}    (Binlog)`,
+          `  │    ├── ${resolveMysqlDir(state.MYSQL_REDOLOG_SUBDIR)}   (InnoDB RedoLog)`,
+          `  │    └── ${resolveMysqlDir(state.MYSQL_RELAYLOG_SUBDIR)}  (RelayLog)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_TMP_SUBDIR)}    (临时目录 & secure_file_priv)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_BACKUP_SUBDIR)} (本地备份目录)`,
+          `  └── 日志文件: 错误日志=${resolveMysqlDir(state.MYSQL_ERROR_LOG_SUBDIR)}/mysql-error.log | 慢日志=${resolveMysqlDir(state.MYSQL_SLOW_LOG_SUBDIR)}/mysql-slow.log`
+        ].join("\n");
+      }
+
+      function renderRouterDirTree() {
+        const el = document.getElementById("routerDirTreePreview");
+        if (!el) return;
+        const rBasePort = Number(state.ROUTER_BASE_PORT) || 6446;
+        const rRoot = `${(state.ROUTER_DATA_ROOT || "/data/mysql-router").replace(/\/+$/, "")}/${rBasePort}`;
+        const rName = state.ROUTER_INSTANCE_NAME || "myrouter01";
+        const rBinDir = state.ROUTER_BASE_DIR || `${rRoot}/mysql-router-${state.MYSQL_ROUTER_VERSION}`;
+        const rInstDir = `${rRoot}/${rName}`;
+        const { rHttp } = getDerivedPorts();
+        el.textContent = [
+          `Router 目录规划实时预览 (${rRoot}):`,
+          `  ├── ${rBinDir}   (Router 软件二进制目录)`,
+          `  └── ${rInstDir}/   (实例运行目录，按端口 ${rBasePort} 隔离)`,
+          `       ├── mysqlrouter.conf   (RW:${rBasePort} / RO:${rBasePort + 1} / X:${rBasePort + 2},${rBasePort + 3} / HTTP:${rHttp})`,
+          `       ├── data/              (状态元数据与动态路由缓存)`,
+          `       ├── log/mysqlrouter.log`,
+          `       └── run/mysqlrouter.pid`,
+          `  ※ systemd 服务单元: mysqlrouter_${rName}.service`
+        ].join("\n");
+      }
+
+      function renderDerivedPorts() {
+        const { mysqlPort, xPort, adminPort } = getDerivedPorts();
+        const el = document.getElementById("derivedPortsInfo");
+        if (el) {
+          el.textContent = `业务:${mysqlPort} → 自动派生 X Protocol: ${xPort} | Admin(127.0.0.1): ${adminPort}`;
+        }
+      }
+
+      function renderOsDepsTable() {
+        const wrap = document.getElementById("osDepsTableWrap");
+        if (!wrap) return;
+        const os = state.TARGET_OS || "rhel9";
+        let rows = [];
+        if (os === "rhel9" || os === "rhel8") {
+          rows = [
+            { pkg: "libaio", req: "必须", desc: "官方明确必需库：提供 libaio.so.1，缺少时 mysqld 初始化与启动直接失败" },
+            { pkg: "numactl-libs", req: "必须", desc: "提供 libnuma.so.1，MySQL 通用二进制与 innodb_numa_interleave=1 依赖" },
+            { pkg: "xz / tar", req: "必须", desc: "官方明确必需：解压 .tar.xz 通用二进制安装包（GNU xz 与 GNU tar）" },
+            { pkg: "ncurses-compat-libs", req: "无需(glibc2.28)", desc: "仅 el8.tar.gz / glibc2.12 旧包需要 libtinfo.so.5；使用 linux-glibc2.28 包无需安装" },
+            { pkg: "rsync", req: "推荐", desc: "仅主控机增量推送大包提速，未安装时脚本自动降级使用 scp" }
+          ];
+        } else {
+          rows = [
+            { pkg: "libaio1t64 (或 libaio1)", req: "必须", desc: "InnoDB 异步 I/O 强依赖；Ubuntu 24.04 需建立 libaio.so.1t64 -> libaio.so.1 软链" },
+            { pkg: "libnuma1", req: "必须", desc: "提供 libnuma.so.1，MySQL 二进制启动强依赖" },
+            { pkg: "xz-utils / tar", req: "必须", desc: "解压 .tar.xz 通用二进制包必需" },
+            { pkg: "rsync", req: "推荐", desc: "主控机增量推送安装包提速，未安装时自动降级使用 scp" }
+          ];
+        }
+        wrap.innerHTML = `
+          <table class="summary-table">
+            <thead>
+              <tr><th>软件包</th><th>级别</th><th>作用与版本说明</th></tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><code>${escapeHtml(r.pkg)}</code></td>
+                  <td><span class="badge ${r.req === "必须" ? "badge-err" : "badge-info"}">${r.req}</span></td>
+                  <td>${escapeHtml(r.desc)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      function renderHostFixCommands() {
+        renderOsDepsTable();
+        const box = document.getElementById("hostFixCmdsContainer");
+        if (!box) return;
+        const seen = new Set();
+        const nodes = [];
+        [...state.MGR_NODES, ...state.ROUTER_NODES].forEach(n => {
+          if (n.ip && !seen.has(n.ip)) { seen.add(n.ip); nodes.push(n); }
+        });
+        const hostsEntries = nodes.length > 0
+          ? nodes.map(n => `${n.ip} ${n.host}`).join("\n")
+          : "192.168.1.10 mgr-node01\n192.168.1.11 mgr-node02\n192.168.1.12 mgr-node03\n192.168.1.15 mysql-router01";
+        const hostnameCmds = nodes.length > 0
+          ? nodes.map(n => `# ${n.ip}: sudo hostnamectl set-hostname ${n.host}`).join(" ; ")
+          : "sudo hostnamectl set-hostname mgr-node01";
+        const nofile = Number(state.EXPECT_NOFILE_MIN) || 65535;
+        const nproc = Number(state.EXPECT_NPROC_MIN) || 65535;
+        const os = state.TARGET_OS || "rhel9";
+        const isRhel = (os === "rhel8" || os === "rhel9");
+        const { mysqlPort, xPort } = getDerivedPorts();
+        const rwPort = Number(state.ROUTER_BASE_PORT) || 6446;
+
+        const depsCmd = isRhel
+          ? {
+              title: `3. ${os === "rhel9" ? "RHEL 9 / Rocky 9 / Alma 9" : "RHEL 8 / Rocky 8 / Alma 8"} 安装 MySQL 8.0+ 官方极简必需依赖`,
+              cmd: "sudo dnf install -y libaio numactl-libs xz tar"
+            }
+          : {
+              title: "3. Ubuntu 24.04 仅安装 MySQL 8.0+ 必需依赖 (libaio1t64, libnuma1) 并建软链",
+              cmd: "sudo apt-get update && sudo apt-get install -y libaio1t64 libnuma1 && sudo ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1 && sudo ldconfig"
+            };
+
+        const cmds = [
+          {
+            title: "1. 追加全集群 /etc/hosts 映射（在每台节点执行，自动备份原文件）",
+            cmd: `sudo cp -a /etc/hosts /etc/hosts.bak && sudo tee -a /etc/hosts <<'EOF'\n${hostsEntries}\nEOF`
+          },
+          {
+            title: `2. 修改系统时区为 ${state.EXPECT_TIMEZONE}`,
+            cmd: `sudo timedatectl set-timezone ${state.EXPECT_TIMEZONE} && timedatectl`
+          },
+          depsCmd,
+          {
+            title: "4. 关闭透明大页 (THP：临时生效 + grubby 永久写入内核参数 + 重启验证)",
+            cmd: isRhel
+              ? "# 立即生效（临时）：\necho never | sudo tee /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag\n# 永久生效（写入内核启动参数，重启后生效）：\nsudo grubby --update-kernel=ALL --args=\"transparent_hugepage=never\"\n# 重启后验证（期望输出: [never] madvise always 且 AnonHugePages 为 0 kB）：\ncat /sys/kernel/mm/transparent_hugepage/enabled\ngrep -i huge /proc/meminfo"
+              : "# 立即生效（临时）：\necho never | sudo tee /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag\n# 验证（期望输出: [never] madvise always 且 AnonHugePages 为 0 kB）：\ncat /sys/kernel/mm/transparent_hugepage/enabled\ngrep -i huge /proc/meminfo"
+          },
+          {
+            title: `5. 配置 ${state.MYSQL_RUN_USER}${state.ROUTER_RUN_USER && state.ROUTER_RUN_USER !== state.MYSQL_RUN_USER ? " / " + state.ROUTER_RUN_USER : ""} 资源限制 (nofile=${nofile}, nproc=${nproc})`,
+            cmd: `sudo tee /etc/security/limits.d/99-mysql.conf <<'EOF'\n${state.MYSQL_RUN_USER} soft nofile ${nofile}\n${state.MYSQL_RUN_USER} hard nofile ${nofile}\n${state.MYSQL_RUN_USER} soft nproc ${nproc}\n${state.MYSQL_RUN_USER} hard nproc ${nproc}${state.ROUTER_RUN_USER && state.ROUTER_RUN_USER !== state.MYSQL_RUN_USER ? `\n${state.ROUTER_RUN_USER} soft nofile ${nofile}\n${state.ROUTER_RUN_USER} hard nofile ${nofile}\n${state.ROUTER_RUN_USER} soft nproc ${nproc}\n${state.ROUTER_RUN_USER} hard nproc ${nproc}` : ""}\nEOF`
+          },
+          {
+            title: "6. 按节点设置主机名参考命令",
+            cmd: hostnameCmds
+          }
+        ];
+
+        cmds.push(
+          {
+            title: `7. 时间同步配置与校验 (Chrony -> ${state.EXPECT_NTP_SERVER || "ntp.aliyun.com"}，要求 MGR 节点偏差 < 100ms)`,
+            cmd: isRhel
+              ? `sudo dnf install -y chrony\nsudo mkdir -p /etc/chrony.d && sudo tee /etc/chrony.d/mysql-ntp.conf <<'EOF'\nserver ${state.EXPECT_NTP_SERVER || "ntp.aliyun.com"} iburst\nEOF\nsudo systemctl enable --now chronyd && sudo systemctl restart chronyd\nchronyc sources -v\nchronyc tracking`
+              : `sudo apt-get install -y chrony\nsudo mkdir -p /etc/chrony/sources.d && sudo tee /etc/chrony/sources.d/mysql-ntp.sources <<'EOF'\nserver ${state.EXPECT_NTP_SERVER || "ntp.aliyun.com"} iburst\nEOF\nsudo systemctl enable --now chrony && sudo systemctl restart chrony\nchronyc sources -v\nchronyc tracking`
+          },
+          {
+            title: "8. 内核参数优化参考 (/etc/sysctl.d/99-mysql.conf，脚本不自动写入，按需手工执行)",
+            cmd: "sudo tee /etc/sysctl.d/99-mysql.conf <<'EOF'\n# 内存与脏页\nvm.swappiness = 1\nvm.dirty_ratio = 15\nvm.dirty_background_ratio = 5\n# 网络连接队列\nnet.core.somaxconn = 65535\nnet.core.netdev_max_backlog = 65535\nnet.ipv4.tcp_max_syn_backlog = 65535\nnet.ipv4.tcp_fin_timeout = 30\nnet.ipv4.tcp_tw_reuse = 1\nnet.ipv4.ip_local_port_range = 10000 65000\nnet.ipv4.tcp_keepalive_time = 600\nnet.ipv4.tcp_keepalive_intvl = 30\nnet.ipv4.tcp_keepalive_probes = 3\n# 文件句柄\nfs.file-max = 2097152\nfs.aio-max-nr = 1048576\nEOF\nsudo sysctl --system && sudo sysctl -p /etc/sysctl.d/99-mysql.conf"
+          }
+        );
+
+        if (isRhel) {
+          cmds.push(
+            {
+              title: `9. ${os === "rhel9" ? "RHEL 9" : "RHEL 8"} 卸载冲突包 (mariadb-libs 与系统自带 mysql 模块流)`,
+              cmd: "sudo dnf module list mysql\nsudo dnf module disable -y mysql\nsudo dnf remove -y mariadb-libs\nrpm -qa | grep -Ei 'mariadb|mysql'   # 确认无残留"
+            },
+            {
+              title: `10. ${os === "rhel9" ? "RHEL 9" : "RHEL 8"} 切换 SELinux 为宽容模式（防止拦截自定义 /data/mysql 目录）`,
+              cmd: os === "rhel9"
+                ? "sudo setenforce 0 && sudo sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config\n# RHEL 9 如需彻底禁用 SELinux 请执行内核参数并重启: sudo grubby --update-kernel=ALL --args=\"selinux=0\""
+                : "sudo setenforce 0 && sudo sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config"
+            },
+            {
+              title: `11. RHEL 8/9 防火墙 (firewalld) 放行 MGR (${mysqlPort}/${xPort}) 与 Router (${rwPort}-${rwPort+3}) 端口`,
+              cmd: `sudo firewall-cmd --permanent --add-port=${mysqlPort}/tcp --add-port=${xPort}/tcp --add-port=${rwPort}-${rwPort+3}/tcp && sudo firewall-cmd --reload`
+            }
+          );
+        }
+
+        box.innerHTML = cmds.map((c, i) => `
+          <div class="cmd-item">
+            <div class="cmd-label">
+              <span class="cmd-title-wrap"><span class="step-num">${i + 1}</span><span>${escapeHtml(c.title.replace(/^\d+\.\s*/, ""))}</span></span>
+              <button type="button" class="btn btn-sm" data-copy-cmd="${i}">复制</button>
+            </div>
+            <div class="cmd-code">${highlightShell(c.cmd)}</div>
+            ${c.note ? `<div class="cmd-note">${c.note}</div>` : ""}
+          </div>
+        `).join("");
+
+        box.querySelectorAll("[data-copy-cmd]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.copyCmd);
+            copyText(cmds[idx].cmd, "执行命令");
+          });
+        });
+      }
+
+      function renderMysqlDirTree() {
+        const el = document.getElementById("mysqlDirTreePreview");
+        if (!el) return;
+        const p = Number(state.MYSQL_PORT) || 3306;
+        const root = `${state.MYSQL_ROOT}/${p}`;
+        const baseSpan = document.getElementById("dirBasePathDisplay");
+        if (baseSpan) baseSpan.textContent = `${root}/`;
+        el.textContent = [
+          `目录规划实时预览 (${root}):`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_BASE_SUBDIR)}   (MySQL 软件目录)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_DATA_SUBDIR)}   (数据目录 / mysqld.sock / mysqld.pid)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_ETC_SUBDIR)}/my.cnf`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_LOG_SUBDIR)}/`,
+          `  │    ├── ${resolveMysqlDir(state.MYSQL_BINLOG_SUBDIR)}    (Binlog)`,
+          `  │    ├── ${resolveMysqlDir(state.MYSQL_REDOLOG_SUBDIR)}   (InnoDB RedoLog)`,
+          `  │    └── ${resolveMysqlDir(state.MYSQL_RELAYLOG_SUBDIR)}  (RelayLog)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_TMP_SUBDIR)}    (临时目录 & secure_file_priv)`,
+          `  ├── ${resolveMysqlDir(state.MYSQL_BACKUP_SUBDIR)} (本地备份目录)`,
+          `  └── 日志文件: 错误日志=${resolveMysqlDir(state.MYSQL_ERROR_LOG_SUBDIR)}/mysql-error.log | 慢日志=${resolveMysqlDir(state.MYSQL_SLOW_LOG_SUBDIR)}/mysql-slow.log`
+        ].join("\n");
+      }
+
+      function renderDerivedPorts() {
+        const el = document.getElementById("derivedPortsInfo");
+        if (!el) return;
+        const { mysqlPort, xPort, adminPort } = getDerivedPorts();
+        el.textContent = `业务:${mysqlPort} → 自动派生 X Protocol: ${xPort} | Admin(127.0.0.1): ${adminPort}`;
+      }
+
+      function renderOsDepsTable() {
+        const wrap = document.getElementById("osDepsTableWrap");
+        if (!wrap) return;
+        const os = state.TARGET_OS || "rhel9";
+        let rows = [];
+        if (os === "rhel9" || os === "rhel8") {
+          rows = [
+            { pkg: "libaio / libaio-devel", req: "必须", desc: "提供 libaio.so.1，InnoDB 异步 I/O 强依赖，缺少时 mysqld 无法初始化与启动" },
+            { pkg: "numactl / numactl-libs", req: "必须", desc: "提供 libnuma.so.1，MySQL 二进制与 innodb_numa_interleave 强依赖" },
+            { pkg: "libtirpc", req: "必须", desc: "RPC 基础库，部分 MySQL 8.0+/8.4+ 组件与工具依赖" },
+            { pkg: "ncurses-libs", req: "必须", desc: "提供 libtinfo.so.6，glibc2.28 通用包 mysql 客户端强依赖" },
+            { pkg: "xz / tar", req: "必须", desc: "解压官方 .tar.xz 通用二进制安装包必需（最小化安装可能缺失 xz）" },
+            { pkg: "openssl-libs", req: "必须", desc: "TLS 加密连接、MGR 组复制与 MySQL Router 通信必需（通常系统自带）" },
+            { pkg: os === "rhel8" ? "ncurses-compat-libs" : "glibc >= 2.28 (自带)", req: os === "rhel8" ? "按需" : "确认", desc: os === "rhel8" ? "仅当在 RHEL 8 使用旧版 glibc2.12 包时需安装以提供 libtinfo.so.5" : "RHEL 9 已移除 ncurses-compat-libs，请务必下载 linux-glibc2.28 通用包" },
+            { pkg: "rsync", req: "推荐", desc: "主控机增量推送大安装包提速，未安装时脚本自动降级使用 scp" }
+          ];
+        } else {
+          rows = [
+            { pkg: "libaio1t64 (或 libaio1)", req: "必须", desc: "InnoDB 异步 I/O 强依赖；Ubuntu 24.04 需建立 libaio.so.1t64 -> libaio.so.1 软链" },
+            { pkg: "libnuma1", req: "必须", desc: "提供 libnuma.so.1，MySQL 二进制启动强依赖" },
+            { pkg: "xz-utils / tar", req: "必须", desc: "解压 .tar.xz 通用二进制包必需" },
+            { pkg: "rsync", req: "推荐", desc: "主控机增量推送安装包提速，未安装时自动降级使用 scp" }
+          ];
+        }
+        wrap.innerHTML = `
+          <table class="summary-table">
+            <thead>
+              <tr><th>软件包</th><th>级别</th><th>作用与版本说明</th></tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><code>${escapeHtml(r.pkg)}</code></td>
+                  <td><span class="badge ${r.req === "必须" ? "badge-err" : "badge-info"}">${r.req}</span></td>
+                  <td>${escapeHtml(r.desc)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      function renderHostFixCommands() {
+        renderOsDepsTable();
+        const box = document.getElementById("hostFixCmdsContainer");
+        if (!box) return;
+        const seen = new Set();
+        const nodes = [];
+        [...state.MGR_NODES, ...state.ROUTER_NODES].forEach(n => {
+          if (n.ip && !seen.has(n.ip)) { seen.add(n.ip); nodes.push(n); }
+        });
+        const hostsEntries = nodes.length > 0
+          ? nodes.map(n => `${n.ip} ${n.host}`).join("\n")
+          : "192.168.1.10 mgr-node01\n192.168.1.11 mgr-node02\n192.168.1.12 mgr-node03\n192.168.1.15 mysql-router01";
+        const hostnameCmds = nodes.length > 0
+          ? nodes.map(n => `# ${n.ip}: sudo hostnamectl set-hostname ${n.host}`).join(" ; ")
+          : "sudo hostnamectl set-hostname mgr-node01";
+        const nofile = Number(state.EXPECT_NOFILE_MIN) || 65535;
+        const nproc = Number(state.EXPECT_NPROC_MIN) || 65535;
+        const os = state.TARGET_OS || "rhel9";
+        const isRhel = (os === "rhel8" || os === "rhel9");
+        const { mysqlPort, xPort } = getDerivedPorts();
+        const rwPort = Number(state.ROUTER_BASE_PORT) || 6446;
+
+        const depsCmd = isRhel
+          ? {
+              title: `3. ${os === "rhel9" ? "RHEL 9 / Rocky 9 / Alma 9" : "RHEL 8 / Rocky 8 / Alma 8"} 安装 MySQL 8.0+ 必需依赖`,
+              cmd: os === "rhel8"
+                ? "sudo dnf install -y libaio numactl-libs ncurses-libs openssl-libs libtirpc xz tar\n# 注：linux-glibc2.28 通用包使用 libtinfo.so.6 (ncurses-libs)，无需安装易版本冲突的 ncurses-compat-libs"
+                : "sudo dnf install -y libaio numactl-libs ncurses-libs openssl-libs libtirpc xz tar"
+            }
+          : {
+              title: "3. Ubuntu 24.04 仅安装 MySQL 8.0+ 必需依赖 (libaio1t64, libnuma1) 并建软链",
+              cmd: "sudo apt-get update && sudo apt-get install -y libaio1t64 libnuma1 && sudo ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1 && sudo ldconfig"
+            };
+
+        const cmds = [
+          {
+            title: "1. 追加全集群 /etc/hosts 映射（在每台节点执行，自动备份原文件）",
+            cmd: `sudo cp -a /etc/hosts /etc/hosts.bak && sudo tee -a /etc/hosts <<'EOF'\n${hostsEntries}\nEOF`
+          },
+          {
+            title: `2. 修改系统时区为 ${state.EXPECT_TIMEZONE}`,
+            cmd: `sudo timedatectl set-timezone ${state.EXPECT_TIMEZONE} && timedatectl`
+          },
+          depsCmd,
+          {
+            title: "4. 关闭透明大页 (THP：临时生效 + grubby 永久写入内核参数 + 重启验证)",
+            cmd: isRhel
+              ? "# 立即生效（临时）：\necho never | sudo tee /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag\n# 永久生效（写入内核启动参数，重启后生效）：\nsudo grubby --update-kernel=ALL --args=\"transparent_hugepage=never\"\n# 重启后验证（期望输出: [never] madvise always 且 AnonHugePages 为 0 kB）：\ncat /sys/kernel/mm/transparent_hugepage/enabled\ngrep -i huge /proc/meminfo"
+              : "# 立即生效（临时）：\necho never | sudo tee /sys/kernel/mm/transparent_hugepage/enabled /sys/kernel/mm/transparent_hugepage/defrag\n# 验证（期望输出: [never] madvise always 且 AnonHugePages 为 0 kB）：\ncat /sys/kernel/mm/transparent_hugepage/enabled\ngrep -i huge /proc/meminfo"
+          },
+          {
+            title: `5. 配置 ${state.MYSQL_RUN_USER}${state.ROUTER_RUN_USER && state.ROUTER_RUN_USER !== state.MYSQL_RUN_USER ? " / " + state.ROUTER_RUN_USER : ""} 资源限制 (nofile=${nofile}, nproc=${nproc})`,
+            cmd: `sudo tee /etc/security/limits.d/99-mysql.conf <<'EOF'\n${state.MYSQL_RUN_USER} soft nofile ${nofile}\n${state.MYSQL_RUN_USER} hard nofile ${nofile}\n${state.MYSQL_RUN_USER} soft nproc ${nproc}\n${state.MYSQL_RUN_USER} hard nproc ${nproc}${state.ROUTER_RUN_USER && state.ROUTER_RUN_USER !== state.MYSQL_RUN_USER ? `\n${state.ROUTER_RUN_USER} soft nofile ${nofile}\n${state.ROUTER_RUN_USER} hard nofile ${nofile}\n${state.ROUTER_RUN_USER} soft nproc ${nproc}\n${state.ROUTER_RUN_USER} hard nproc ${nproc}` : ""}\nEOF`
+          },
+          {
+            title: "6. 按节点设置主机名参考命令",
+            cmd: hostnameCmds
+          }
+        ];
+
+        if (isRhel) {
+          cmds.push(
+            {
+              title: `7. ${os === "rhel9" ? "RHEL 9" : "RHEL 8"} 切换 SELinux 为宽容模式（防止拦截自定义 /data/mysql 目录）`,
+              cmd: os === "rhel9"
+                ? "sudo setenforce 0 && sudo sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config\n# RHEL 9 如需彻底禁用 SELinux 请执行内核参数并重启: sudo grubby --update-kernel ALL --args selinux=0"
+                : "sudo setenforce 0 && sudo sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config"
+            },
+            {
+              title: `8. RHEL 8/9 防火墙 (firewalld) 放行 MGR (${mysqlPort}/${xPort}) 与 Router (${rwPort}-${rwPort+3}) 端口`,
+              cmd: `sudo firewall-cmd --permanent --add-port=${mysqlPort}/tcp --add-port=${xPort}/tcp --add-port=${rwPort}-${rwPort+3}/tcp && sudo firewall-cmd --reload`
+            }
+          );
+        }
+
+        box.innerHTML = cmds.map((c, i) => `
+          <div class="cmd-item">
+            <div class="cmd-label">
+              <span class="cmd-title-wrap"><span class="step-num">${i + 1}</span><span>${escapeHtml(c.title.replace(/^\d+\.\s*/, ""))}</span></span>
+              <button type="button" class="btn btn-sm" data-copy-hostcmd="${i}">复制</button>
+            </div>
+            <div class="cmd-code" style="white-space:pre-wrap;">${highlightShell(c.cmd)}</div>
+          </div>
+        `).join("");
+
+        box.querySelectorAll("[data-copy-hostcmd]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.copyHostcmd);
+            copyText(cmds[idx].cmd, "主机基线修改命令");
+          });
+        });
+      }
+
+      let fillOpsPassword = false;
+
+      function renderOpsVerifyCommands() {
+        const box = document.getElementById("opsVerifyCmdsContainer");
+        if (!box) return;
+        const { mysqlPort, rHttp } = getDerivedPorts();
+        const primaryIp = (state.MGR_NODES[0] && state.MGR_NODES[0].ip) || "<PRIMARY_IP>";
+        const secIp = (state.MGR_NODES[1] && state.MGR_NODES[1].ip) || "<SECONDARY_IP>";
+        const routerIp = (state.ROUTER_NODES[0] && state.ROUTER_NODES[0].ip) || "<ROUTER_IP>";
+        const rwPort = Number(state.ROUTER_BASE_PORT) || 6446;
+        const roPort = rwPort + 1;
+        const cUser = state.CLUSTER_USER || "clusteruser";
+        const cPwd = state.CLUSTER_USER_PASSWORD || "";
+        const rootPwd = state.MYSQL_ROOT_PASSWORD || "";
+        const cName = state.CLUSTER_NAME || "prodCluster";
+        const rName = state.ROUTER_INSTANCE_NAME || "myrouter01";
+        const rRootClean = (state.ROUTER_DATA_ROOT || "/data/mysql-router").replace(/\/+$/, "");
+        const rDir = `${rRootClean}/${rwPort}/${rName}`;
+        const mysqlBin = `${resolveMysqlDir(state.MYSQL_BASE_SUBDIR)}/bin/mysql`;
+        const mysqlSock = `${resolveMysqlDir(state.MYSQL_DATA_SUBDIR)}/mysqld.sock`;
+        const errLog = `${resolveMysqlDir(state.MYSQL_ERROR_LOG_SUBDIR)}/mysql-error.log`;
+        const bakDir = resolveMysqlDir(state.MYSQL_BACKUP_SUBDIR);
+
+        const rootAuthPrefix = fillOpsPassword ? `MYSQL_PWD='${rootPwd}' ` : "";
+        const rootPwdFlag = fillOpsPassword ? "" : " -p";
+        const cAuthPrefix = fillOpsPassword ? `MYSQL_PWD='${cPwd}' ` : "";
+        const cPwdFlag = fillOpsPassword ? "" : " -p";
+        const encodedCPwd = encodeURIComponent(cPwd);
+        const shUri = fillOpsPassword
+          ? `'${cUser}:${encodedCPwd}@${primaryIp}:${mysqlPort}'`
+          : `${cUser}@${primaryIp}:${mysqlPort}`;
+        const shSecUri = fillOpsPassword
+          ? `'${cUser}:${encodedCPwd}@${secIp}:${mysqlPort}'`
+          : `${cUser}@${secIp}:${mysqlPort}`;
+
+        const cmds = [
+          {
+            title: `MySQL 服务状态、告警日志与核心参数核验 (MGR 节点执行)`,
+            cmd: `systemctl status mysqld_${mysqlPort}.service --no-pager
+grep -Ei 'error|warning' ${errLog} | tail -n 30
+${rootAuthPrefix}${mysqlBin} -S ${mysqlSock} -uroot${rootPwdFlag} -t -e "SELECT @@server_id, @@gtid_mode, @@binlog_format, @@binlog_row_image, @@lower_case_table_names, @@datadir, ROUND(@@innodb_buffer_pool_size/1024/1024/1024,2) AS bp_gb;"`
+          },
+          {
+            title: `InnoDB Cluster [${cName}] 扩展状态、已注册 Router 与集群参数巡检 (mysqlsh)`,
+            cmd: `LC_ALL=C.UTF-8 mysqlsh ${shUri} --js -e "var cluster=dba.getCluster(); print(JSON.stringify(cluster.status({extended:1}), null, 2)); print(JSON.stringify(cluster.listRouters(), null, 2)); print(JSON.stringify(cluster.options({all:true}), null, 2));"`
+          },
+          {
+            title: "SQL 交叉核验 MGR 成员角色、单主模式与当前 Primary",
+            cmd: `${rootAuthPrefix}${mysqlBin} -S ${mysqlSock} -uroot${rootPwdFlag} -t -e "SELECT MEMBER_HOST, MEMBER_PORT, MEMBER_STATE, MEMBER_ROLE, MEMBER_VERSION FROM performance_schema.replication_group_members; SHOW STATUS LIKE 'group_replication_primary_member'; SHOW VARIABLES LIKE 'group_replication_single_primary_mode';"`
+          },
+          {
+            title: "每日必查：MGR 认证/回放队列堆积、冲突统计与 GTID 延迟检查",
+            cmd: `${rootAuthPrefix}${mysqlBin} -S ${mysqlSock} -uroot${rootPwdFlag} -t -e "SELECT MEMBER_ID, COUNT_TRANSACTIONS_IN_QUEUE AS cert_queue, COUNT_TRANSACTIONS_REMOTE_IN_APPLIER_QUEUE AS applier_queue, COUNT_CONFLICTS_DETECTED AS conflicts FROM performance_schema.replication_group_member_stats; SELECT GTID_SUBTRACT(RECEIVED_TRANSACTION_SET, @@GLOBAL.GTID_EXECUTED) AS gtid_lag FROM performance_schema.replication_connection_status WHERE CHANNEL_NAME='group_replication_applier';"`
+          },
+          {
+            title: `MySQL Router 服务状态、端口监听与日志检查 (Router 节点 ${routerIp})`,
+            cmd: `systemctl status mysqlrouter_${rName}.service --no-pager
+ss -lntp | grep -E ':(${rwPort}|${roPort}|${rwPort + 2}|${rwPort + 3}|${rHttp})\b'
+tail -n 30 ${rDir}/log/mysqlrouter.log`
+          },
+          {
+            title: `Router 读写分离与只读轮询压测 (RW:${rwPort} 写主库 / RO:${roPort} 轮询从库)`,
+            cmd: `# 1. 验证 RW 端口始终指向 Primary (read_only=0):
+${cAuthPrefix}${mysqlBin} -h${routerIp} -P${rwPort} -u${cUser}${cPwdFlag} -t -e "SELECT @@hostname AS rw_host, @@port AS port, @@read_only AS ro, @@super_read_only AS sro;"
+# 2. 连续 3 次请求 RO 端口验证 Secondary 轮询 (read_only=1):
+for i in 1 2 3; do ${cAuthPrefix}${mysqlBin} -h${routerIp} -P${roPort} -u${cUser}${cPwdFlag} -Nse "SELECT 'RO#'$i, @@hostname, @@read_only, @@super_read_only;"; done`
+          },
+          {
+            title: "高可用切换演练：计划内主从切主 / 节点摘除 / 重新加入 / Clone 重建 (mysqlsh --js)",
+            cmd: `LC_ALL=C.UTF-8 mysqlsh ${shUri} --js
+# 进入 mysql-js> 交互后按需执行：
+var cluster = dba.getCluster()
+cluster.setPrimaryInstance('${secIp}:${mysqlPort}')                         // 计划内切主
+cluster.removeInstance('${secIp}:${mysqlPort}')                             // 摘除故障或维护节点
+cluster.rejoinInstance('${secIp}:${mysqlPort}')                             // 短时失联节点重新入群
+cluster.addInstance('${secIp}:${mysqlPort}', {recoveryMethod: 'clone'})     // 差异过大时物理克隆重建
+cluster.rescan()                                                             // 同步元数据与拓扑`
+          },
+          {
+            title: "全集群宕机恢复 (Complete Outage) 与 Clone 物理克隆进度监控",
+            cmd: `# 1. 全部节点宕机后，先逐台核对 GTID 最全的节点，再在该节点执行重启集群：
+LC_ALL=C.UTF-8 mysqlsh ${shUri} --js -e "dba.rebootClusterFromCompleteOutage('${cName}')"
+# 2. Clone 恢复过程中实时监控克隆阶段与报错信息：
+${rootAuthPrefix}${mysqlBin} -S ${mysqlSock} -uroot${rootPwdFlag} -t -e "SELECT STAGE, STATE, END_TIME FROM performance_schema.clone_progress; SELECT STATE, ERROR_NO, ERROR_MESSAGE FROM performance_schema.clone_status;"`
+          },
+          {
+            title: `并行逻辑备份：从 Secondary (${secIp}) 导出一致全库快照 (MySQL Shell util.dumpInstance)`,
+            cmd: `mkdir -p ${bakDir}
+LC_ALL=C.UTF-8 mysqlsh ${shSecUri} --js -e "util.dumpInstance('${bakDir}/full_$(date +%F)', {threads: 8, compression: 'zstd', consistent: true})"`
+          },
+          {
+            title: "故障现场一键留痕（切主或重启前保留错误日志、成员状态与 GTID 证据）",
+            cmd: `INC_DIR=/tmp/incident_$(date +%Y%m%d%H%M) && mkdir -p $INC_DIR
+tail -n 300 ${errLog} > $INC_DIR/mysql-error.log
+${rootAuthPrefix}${mysqlBin} -S ${mysqlSock} -uroot${rootPwdFlag} -e "SELECT * FROM performance_schema.replication_group_members\G SELECT * FROM performance_schema.replication_group_member_stats\G SHOW BINARY LOGS; SELECT @@global.gtid_executed\G" > $INC_DIR/mgr_status.txt
+ls -lh $INC_DIR`
+          }
+        ];
+
+        box.innerHTML = cmds.map((c, i) => `
+          <div class="cmd-item">
+            <div class="cmd-label">
+              <span class="cmd-title-wrap"><span class="step-num ops">${i + 1}</span><span>${escapeHtml(c.title)}</span></span>
+              <button type="button" class="btn btn-sm" data-copy-opscmd="${i}">复制</button>
+            </div>
+            <div class="cmd-code">${highlightShell(c.cmd)}</div>
+          </div>
+        `).join("");
+
+        box.querySelectorAll("[data-copy-opscmd]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.copyOpscmd);
+            copyText(cmds[idx].cmd, "运维检查命令");
+          });
+        });
+      }
+
+      function renderOutputs() {
+        renderDerivedPorts();
+        renderMysqlDirTree();
+        renderRouterDirTree();
+        renderHealthBadges();
+        renderTopologySVG();
+        renderCodePreview();
+        renderHostFixCommands();
+        renderCommandGuide();
+        renderOpsVerifyCommands();
+        renderEnabledAccountsTable();
+      }
+
+      // =========================================================================
+      // Wire Up Event Listeners
+      // =========================================================================
+      // Config Tabs
+      document.querySelectorAll("#configTabs .tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#configTabs .tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById(btn.dataset.tab).classList.add("active");
+        });
+      });
+
+      // Preview File Tabs
+      document.querySelectorAll("#previewTabs .tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#previewTabs .tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          activePreviewFile = btn.dataset.file;
+          renderCodePreview();
+        });
+      });
+
+      // Bound inputs
+      document.querySelectorAll("[data-bind]").forEach(el => {
+        const key = el.dataset.bind;
+        const evt = (el.tagName === "SELECT" || el.type === "checkbox") ? "change" : "input";
+        el.addEventListener(evt, () => {
+          if (el.type === "checkbox") {
+            state[key] = el.checked;
+          } else if (el.type === "number") {
+            state[key] = Number(el.value);
+          } else {
+            state[key] = el.value;
+            // 根据填写的安装包文件名自动提取并填充对应版本号
+            const pkgVerMap = {
+              MYSQL_PACKAGE: "MYSQL_VERSION",
+              MYSQL_SHELL_PACKAGE: "MYSQL_SHELL_VERSION",
+              MYSQL_ROUTER_PACKAGE: "MYSQL_ROUTER_VERSION"
+            };
+            if (pkgVerMap[key]) {
+              const vm = /(\d+\.\d+\.\d+)/.exec(el.value);
+              if (vm) {
+                const verKey = pkgVerMap[key];
+                state[verKey] = vm[1];
+                const verInput = document.querySelector(`[data-bind="${verKey}"]`);
+                if (verInput) verInput.value = vm[1];
+                if (verKey === "MYSQL_ROUTER_VERSION") {
+                  state.ROUTER_BASE_DIR = `${(state.ROUTER_DATA_ROOT || "/data/mysql-router").replace(/\/+$/, "")}/${Number(state.ROUTER_BASE_PORT) || 6446}/mysql-router-${vm[1]}`;
+                  const baseInput = document.querySelector('[data-bind="ROUTER_BASE_DIR"]');
+                  if (baseInput) baseInput.value = state.ROUTER_BASE_DIR;
+                }
+              }
+            }
+          }
+          if (key === "TARGET_OS") {
+            const sv = state.MYSQL_SHELL_VERSION || "8.4.10";
+            if (state.TARGET_OS === "rhel9") {
+              state.MYSQL_SHELL_PACKAGE = `mysql-shell-${sv}-1.el9.x86_64.rpm`;
+            } else if (state.TARGET_OS === "rhel8") {
+              state.MYSQL_SHELL_PACKAGE = `mysql-shell-${sv}-1.el8.x86_64.rpm`;
+            } else {
+              state.MYSQL_SHELL_PACKAGE = `mysql-shell_${sv}-1ubuntu24.04_amd64.deb`;
+            }
+            const shInput = document.querySelector('[data-bind="MYSQL_SHELL_PACKAGE"]');
+            if (shInput) shInput.value = state.MYSQL_SHELL_PACKAGE;
+          }
+          if (key === "MYSQL_ROUTER_VERSION" || key === "ROUTER_DATA_ROOT" || key === "ROUTER_BASE_PORT") {
+            const rPort = Number(state.ROUTER_BASE_PORT) || 6446;
+            const rRootClean = (state.ROUTER_DATA_ROOT || "/data/mysql-router").replace(/\/+$/, "");
+            state.ROUTER_BASE_DIR = `${rRootClean}/${rPort}/mysql-router-${state.MYSQL_ROUTER_VERSION}`;
+            const baseInput = document.querySelector('[data-bind="ROUTER_BASE_DIR"]');
+            if (baseInput) baseInput.value = state.ROUTER_BASE_DIR;
+          }
+          renderOutputs();
+        });
+      });
+
+      // Add MGR / Router buttons
+      document.getElementById("btnAddMgr").addEventListener("click", () => {
+        const idx = state.MGR_NODES.length + 1;
+        state.MGR_NODES.push({ ip: "", host: "" });
+        renderNodeLists();
+        renderOutputs();
+      });
+
+      document.getElementById("btnAddRouter").addEventListener("click", () => {
+        const idx = state.ROUTER_NODES.length + 1;
+        state.ROUTER_NODES.push({ ip: "", host: "" });
+        renderNodeLists();
+        renderOutputs();
+      });
+
+      // Password generators
+      document.querySelectorAll("[data-gen-pwd]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.genPwd;
+          state[key] = generateStrongPassword(16);
+          syncFormFromState();
+          renderOutputs();
+          showToast(`已生成随机强密码 (${key})`);
+        });
+      });
+
+      document.getElementById("btnGenAllPwds").addEventListener("click", () => {
+        [
+          "MYSQL_ROOT_PASSWORD",
+          "BAK_PASSWORD",
+          "CLUSTER_USER_PASSWORD",
+          "OPS_PASSWORD",
+          "MONITOR_PASSWORD",
+          "DML_PASSWORD",
+          "TMP_SSH_PASSWORD"
+        ].forEach(k => { state[k] = generateStrongPassword(16); });
+        syncFormFromState();
+        renderOutputs();
+        showToast("已为全部账户生成 16 位随机强密码");
+      });
+
+      // Copy & Download Current File
+      document.getElementById("btnCopyCurrent").addEventListener("click", () => {
+        copyText(getGeneratedFileContent(activePreviewFile), `config/${activePreviewFile}`);
+      });
+
+      document.getElementById("btnDownloadCurrent").addEventListener("click", () => {
+        const content = getGeneratedFileContent(activePreviewFile);
+        triggerDownload(new Blob([content], { type: "text/plain;charset=utf-8" }), activePreviewFile);
+        showToast(`已下载 ${activePreviewFile}`);
+      });
+
+      // Download All 4 Files as config.zip
+      document.getElementById("btnDownloadZip").addEventListener("click", () => {
+        const files = [
+          { path: "config/cluster.conf", content: genClusterConf() },
+          { path: "config/host_env.conf", content: genHostEnvConf() },
+          { path: "config/users.conf", content: genUsersConf() },
+          { path: "config/ssh_trust.conf", content: genSshTrustConf() }
+        ];
+        const zipBlob = buildZipBlob(files);
+        triggerDownload(zipBlob, "config.zip");
+        showToast("已导出 config.zip（含 config/ 下全部 4 份配置文件）");
+      });
+
+      // Toggle password auto-fill in ops commands
+      document.getElementById("toggleFillOpsPwd").addEventListener("change", e => {
+        fillOpsPassword = e.target.checked;
+        renderOpsVerifyCommands();
+        showToast(fillOpsPassword ? "已在运维命令中自动填充密码（注意终端历史记录安全）" : "已隐藏运维命令中的明文密码（使用 -p 交互输入）");
+      });
+
+      // Copy tmpuser cleanup command under topology
+      document.getElementById("btnCopyCleanupTmpuser").addEventListener("click", () => {
+        copyText("./deploy_innodb_cluster.sh --ssh-trust revoke --delete-user", "清理 tmpuser 收尾命令");
+      });
+
+      // Copy & Download Enabled Accounts Summary
+      document.getElementById("btnCopyAccounts").addEventListener("click", () => {
+        copyText(buildAccountsText(), "已启用账户信息清单");
+      });
+      document.getElementById("btnDownloadAccounts").addEventListener("click", () => {
+        triggerDownload(new Blob([buildAccountsText()], { type: "text/plain;charset=utf-8" }), "accounts_summary.txt");
+        showToast("已导出 accounts_summary.txt");
+      });
+
+      // Save & Reset
+      document.getElementById("btnSaveLocal").addEventListener("click", () => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          showToast("当前配置已暂存至浏览器本地");
+        } catch (e) {
+          showToast("当前环境限制本地存储，可直接导出 config.zip 备份");
+        }
+      });
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        state = getDefaultState();
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        syncFormFromState();
+        renderOutputs();
+        showToast("已恢复为默认推荐配置");
+      });
+
+      // Initial render
+      syncFormFromState();
+      renderOutputs();
+    })();
+  </script>
+</body>
+</html>
